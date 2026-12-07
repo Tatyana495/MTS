@@ -1,0 +1,135 @@
+{
+  "rows_before": 6952921,
+  "rules": {
+    "exact_duplicates_removed": 2044,
+    "missing_id_or_time_removed": 0,
+    "negative_duration_removed": 0,
+    "missing_coords_retained": 715984,
+    "invalid_coords_retained": 0,
+    "zero_duration_retained": 99152,
+    "cross_midnight_retained": 129607,
+    "start_date_mismatch_retained": 210505,
+    "end_date_mismatch_retained": 81171,
+    "geo_outside_box_retained": 82398,
+    "billing_prev_day_shift_retained": 73675,
+    "delayed_record_gt1d_retained": 7459,
+    "overlap_prior_retained": 995916,
+    "ambiguous_start_retained": 93404,
+    "touches_suspected_gap_retained": 676,
+    "in_right_truncated_edge_retained": 3676
+  },
+  "assumptions": {
+    "timezone": "Asia/Shanghai",
+    "timestamp_semantics": "naive input interpreted as Shanghai local wall time (not confirmed by source)",
+    "duplicate_policy": "keep first in chronological file and row order; exact equality of 7 source fields",
+    "geo_box": "diagnostic only, 30.6–31.9 N, 120.8–122.1 E",
+    "coverage": "algorithmic 15-min drop detection on train hourly medians (<20% of train median or <50 starts/15m); last 3h of Nov 30 flagged as right_truncated_edge",
+    "right_edge_policy": "duration_label_eligible retains Nov 30 21:00–23:59 (3,676 rows, 0.33% of test) for strict end_ts < END comparability; duration_label_eligible_excl_edge excludes this right-truncated edge and is reported separately as test_excl_right_edge"
+  },
+  "detected_gap_intervals": [
+    {
+      "start": "2014-10-11T23:45:00+08:00",
+      "end": "2014-10-12T23:00:00+08:00",
+      "minutes": 1395
+    }
+  ],
+  "rows_after": 6950877,
+  "n_towers": 3042,
+  "n_users": 9739,
+  "splits": [
+    {
+      "split": "prehistory",
+      "rows": 1114,
+      "eligible_duration": 0,
+      "touches_gap": 0,
+      "label_unavailable_or_outside": 1114,
+      "right_truncated_edge": 0
+    },
+    {
+      "split": "test",
+      "rows": 1105935,
+      "eligible_duration": 1105935,
+      "touches_gap": 0,
+      "label_unavailable_or_outside": 0,
+      "right_truncated_edge": 3676
+    },
+    {
+      "split": "train",
+      "rows": 4802495,
+      "eligible_duration": 4801874,
+      "touches_gap": 0,
+      "label_unavailable_or_outside": 621,
+      "right_truncated_edge": 0
+    },
+    {
+      "split": "validation",
+      "rows": 1041333,
+      "eligible_duration": 1039934,
+      "touches_gap": 676,
+      "label_unavailable_or_outside": 723,
+      "right_truncated_edge": 0
+    }
+  ],
+  "checks": {
+    "unique_session_id": true,
+    "unique_tower_id": true,
+    "unique_tower_coords": true,
+    "foreign_keys": true,
+    "no_negative_duration": true,
+    "duration_recomputed": true,
+    "timezone": true,
+    "integer_month_date": true,
+    "row_balance": true,
+    "eligible_train_no_future_target": true,
+    "eligible_validation_no_future_target": true,
+    "eligible_test_no_future_target": true,
+    "eligible_not_suspect": true,
+    "eligible_excl_edge_contract": true,
+    "location_contract": true,
+    "coverage_days": true,
+    "coverage_15min_bins": true
+  },
+  "schema": {
+    "session_id": "UInt64",
+    "user_id": "String",
+    "tower_id": "UInt32",
+    "start_ts": "Datetime(time_unit='ns', time_zone='Asia/Shanghai')",
+    "end_ts": "Datetime(time_unit='ns', time_zone='Asia/Shanghai')",
+    "duration_sec": "Int64",
+    "lat": "Float64",
+    "lon": "Float64",
+    "has_location": "Boolean",
+    "source_file": "String",
+    "source_row": "UInt32",
+    "month": "Int32",
+    "date": "Int16",
+    "missing_coords": "Boolean",
+    "zero_duration": "Boolean",
+    "cross_midnight": "Boolean",
+    "start_date_mismatch": "Boolean",
+    "end_date_mismatch": "Boolean",
+    "geo_outside_box": "Boolean",
+    "ambiguous_start": "Boolean",
+    "overlap_prior": "Boolean",
+    "split": "String",
+    "suspected_gap_at_start": "Boolean",
+    "touches_suspected_gap": "Boolean",
+    "in_right_truncated_edge": "Boolean",
+    "label_before_split_end": "Boolean",
+    "duration_label_eligible": "Boolean",
+    "duration_label_eligible_excl_edge": "Boolean"
+  },
+  "split_boundaries": {
+    "train_start": "2014-06-01T00:00:00+08:00",
+    "validation_start": "2014-10-01T00:00:00+08:00",
+    "test_start": "2014-11-01T00:00:00+08:00",
+    "end": "2014-12-01T00:00:00+08:00"
+  },
+  "sample": {
+    "n_users": 300,
+    "rows": 199906,
+    "n_towers": 2006,
+    "seed": 42
+  },
+  "elapsed_seconds": 11.2
+}

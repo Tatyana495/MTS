@@ -1,0 +1,5 @@
+split,n_total,n_evaluable,n_evaluable_excl_right_edge,excluded_cross_boundary_or_outside,excluded_suspected_gap,flagged_right_truncated_edge,evaluable_missing_coords
+prehistory,1114,0,0,1114,0,0,0
+test,1105935,1105935,1102259,0,0,3676,146669
+train,4802495,4801874,4801874,621,0,0,454008
+validation,1041333,1039934,1039934,723,676,0,115037

@@ -1,0 +1,22 @@
+{
+  "calibration_split": "val_select (2014-10-16..2014-10-31)",
+  "n_calibration": 576120,
+  "nominal_coverage": 0.8,
+  "conformal_quantile_level": 0.800002,
+  "val_select_raw_coverage": 0.80218,
+  "val_select_raw_width_sec": 5084.92,
+  "raw_cqr_delta_sec": 0.0,
+  "conservative_cqr_delta_sec": 0.0,
+  "cqr_score_quantiles": {
+    "q50": -287.1897,
+    "q75": -12.456,
+    "q78": -3.7015,
+    "q79": -0.8738,
+    "q80": 0.0,
+    "q81": 1.9965,
+    "q85": 19.4557,
+    "q90": 149.0097
+  },
+  "share_negative_or_zero_scores": 0.80218,
+  "explanation": "На калибровочной выборке val_select (n=576,120) сырая модель CatBoost MultiQuantile уже достигла покрытия 80.22% >= 80%, поэтому 80-й квантиль неконформности s=max(q10-y, y-q90) составил 0.00 с (<= 0). Консервативный CQR (delta=max(0, q_80)=0.00 с) сохраняет уже валидные интервалы без искусственного сужения, а подписанный CQR (signed, delta=0.00 с) приведён рядом для сравнения."
+}

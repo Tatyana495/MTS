@@ -1,0 +1,127 @@
+task,split,scenario,model,metric,value,n_evaluable,n_total,seed,train_seconds,inference_seconds
+session_duration,val_select,all,Global median,MAE,2090.6097948344095,576120,576120,42,0.0,0.0
+session_duration,val_select,all,Global median,MedianAE,694.0,576120,576120,42,0.0,0.0
+session_duration,val_select,all,Global median,RMSE,3652.7543565671926,576120,576120,42,0.0,0.0
+session_duration,val_select,all,user 7d,MAE,1876.3246318708148,576120,576120,42,0.0,0.0
+session_duration,val_select,all,user 7d,MedianAE,727.0,576120,576120,42,0.0,0.0
+session_duration,val_select,all,user 7d,RMSE,3156.392470055768,576120,576120,42,0.0,0.0
+session_duration,val_select,all,user_hour 7d,MAE,1850.608701999663,576120,576120,42,0.0,0.0
+session_duration,val_select,all,user_hour 7d,MedianAE,781.3913269042969,576120,576120,42,0.0,0.0
+session_duration,val_select,all,user_hour 7d,RMSE,3057.314581078066,576120,576120,42,0.0,0.0
+session_duration,val_select,all,user 28d,MAE,1882.2525201824658,576120,576120,42,0.0,0.0
+session_duration,val_select,all,user 28d,MedianAE,707.2083129882812,576120,576120,42,0.0,0.0
+session_duration,val_select,all,user 28d,RMSE,3181.949391693717,576120,576120,42,0.0,0.0
+session_duration,val_select,all,user_hour 28d,MAE,1822.5132052748052,576120,576120,42,0.0,0.0
+session_duration,val_select,all,user_hour 28d,MedianAE,740.1138610839844,576120,576120,42,0.0,0.0
+session_duration,val_select,all,user_hour 28d,RMSE,3052.0954643775804,576120,576120,42,0.0,0.0
+session_duration,validation,all,Global median,MAE,2071.47861114263,1039934,1041333,42,0.0,0.0
+session_duration,validation,all,Global median,MedianAE,694.0,1039934,1041333,42,0.0,0.0
+session_duration,validation,all,Global median,RMSE,3634.828022175977,1039934,1041333,42,0.0,0.0
+session_duration,validation,all,user 7d,MAE,1860.7626660124824,1039934,1041333,42,0.0,0.0
+session_duration,validation,all,user 7d,MedianAE,708.6666412353516,1039934,1041333,42,0.0,0.0
+session_duration,validation,all,user 7d,RMSE,3143.431274261319,1039934,1041333,42,0.0,0.0
+session_duration,validation,all,user_hour 7d,MAE,1839.3758533464998,1039934,1041333,42,0.0,0.0
+session_duration,validation,all,user_hour 7d,MedianAE,764.0783386230469,1039934,1041333,42,0.0,0.0
+session_duration,validation,all,user_hour 7d,RMSE,3050.9873574400303,1039934,1041333,42,0.0,0.0
+session_duration,validation,all,user 28d,MAE,1863.9100046998908,1039934,1041333,42,0.0,0.0
+session_duration,validation,all,user 28d,MedianAE,692.0,1039934,1041333,42,0.0,0.0
+session_duration,validation,all,user 28d,RMSE,3162.6794932552652,1039934,1041333,42,0.0,0.0
+session_duration,validation,all,user_hour 28d,MAE,1808.4227687806508,1039934,1041333,42,0.0,0.0
+session_duration,validation,all,user_hour 28d,MedianAE,725.7825012207031,1039934,1041333,42,0.0,0.0
+session_duration,validation,all,user_hour 28d,RMSE,3037.643222409193,1039934,1041333,42,0.0,0.0
+session_duration,test,all,Global median,MAE,2185.237862080502,1105935,1105935,42,0.0,0.0
+session_duration,test,all,Global median,MedianAE,699.0,1105935,1105935,42,0.0,0.0
+session_duration,test,all,Global median,RMSE,3737.2123047400514,1105935,1105935,42,0.0,0.0
+session_duration,test,all,user 7d,MAE,1971.966676068826,1105935,1105935,42,0.0,0.0
+session_duration,test,all,user 7d,MedianAE,832.95654296875,1105935,1105935,42,0.0,0.0
+session_duration,test,all,user 7d,RMSE,3234.303637510542,1105935,1105935,42,0.0,0.0
+session_duration,test,all,user_hour 7d,MAE,1948.19083421111,1105935,1105935,42,0.0,0.0
+session_duration,test,all,user_hour 7d,MedianAE,895.4248046875,1105935,1105935,42,0.0,0.0
+session_duration,test,all,user_hour 7d,RMSE,3129.793643573039,1105935,1105935,42,0.0,0.0
+session_duration,test,all,user 28d,MAE,1976.0865394690254,1105935,1105935,42,0.0,0.0
+session_duration,test,all,user 28d,MedianAE,804.0,1105935,1105935,42,0.0,0.0
+session_duration,test,all,user 28d,RMSE,3265.8505428730873,1105935,1105935,42,0.0,0.0
+session_duration,test,all,user_hour 28d,MAE,1917.9070665735983,1105935,1105935,42,0.0,0.0
+session_duration,test,all,user_hour 28d,MedianAE,836.867431640625,1105935,1105935,42,0.0,0.0
+session_duration,test,all,user_hour 28d,RMSE,3135.022924082699,1105935,1105935,42,0.0,0.0
+session_duration,test_excl_right_edge,all,Global median,MAE,2189.2475298455265,1102259,1102259,42,0.0,0.0
+session_duration,test_excl_right_edge,all,Global median,MedianAE,699.0,1102259,1102259,42,0.0,0.0
+session_duration,test_excl_right_edge,all,Global median,RMSE,3742.4631258956147,1102259,1102259,42,0.0,0.0
+session_duration,test_excl_right_edge,all,user 7d,MAE,1974.3615895185683,1102259,1102259,42,0.0,0.0
+session_duration,test_excl_right_edge,all,user 7d,MedianAE,833.413818359375,1102259,1102259,42,0.0,0.0
+session_duration,test_excl_right_edge,all,user 7d,RMSE,3237.7319822463614,1102259,1102259,42,0.0,0.0
+session_duration,test_excl_right_edge,all,user_hour 7d,MAE,1950.681491910558,1102259,1102259,42,0.0,0.0
+session_duration,test_excl_right_edge,all,user_hour 7d,MedianAE,896.2105712890625,1102259,1102259,42,0.0,0.0
+session_duration,test_excl_right_edge,all,user_hour 7d,RMSE,3133.2859111596113,1102259,1102259,42,0.0,0.0
+session_duration,test_excl_right_edge,all,user 28d,MAE,1978.5276328720163,1102259,1102259,42,0.0,0.0
+session_duration,test_excl_right_edge,all,user 28d,MedianAE,804.3084106445312,1102259,1102259,42,0.0,0.0
+session_duration,test_excl_right_edge,all,user 28d,RMSE,3269.353583595968,1102259,1102259,42,0.0,0.0
+session_duration,test_excl_right_edge,all,user_hour 28d,MAE,1920.5806136449546,1102259,1102259,42,0.0,0.0
+session_duration,test_excl_right_edge,all,user_hour 28d,MedianAE,837.8748779296875,1102259,1102259,42,0.0,0.0
+session_duration,test_excl_right_edge,all,user_hour 28d,RMSE,3138.761290006191,1102259,1102259,42,0.0,0.0
+session_duration,val_select,all,CatBoost log,MAE,1625.7614720614222,576120,576120,42,543.41,0.24
+session_duration,val_select,all,CatBoost log,MedianAE,552.5593679678568,576120,576120,42,543.41,0.24
+session_duration,val_select,all,CatBoost log,RMSE,2884.348690512935,576120,576120,42,543.41,0.24
+session_duration,val_select,all,CatBoost MAE,MAE,1532.5983624211278,576120,576120,42,668.21,0.24
+session_duration,val_select,all,CatBoost MAE,MedianAE,593.9213479530346,576120,576120,42,668.21,0.24
+session_duration,val_select,all,CatBoost MAE,RMSE,2688.732964428661,576120,576120,42,668.21,0.24
+session_duration,val_select,all,Two-stage Long/Short,MAE,1511.575584655904,576120,576120,42,1391.19,0.38
+session_duration,val_select,all,Two-stage Long/Short,MedianAE,549.5261445707331,576120,576120,42,1391.19,0.38
+session_duration,val_select,all,Two-stage Long/Short,RMSE,2733.5641883040416,576120,576120,42,1391.19,0.38
+session_duration,validation,all,CatBoost log,MAE,1617.8425520802837,1039934,1041333,42,543.41,0.42
+session_duration,validation,all,CatBoost log,MedianAE,539.6634043331962,1039934,1041333,42,543.41,0.42
+session_duration,validation,all,CatBoost log,RMSE,2883.101554607571,1039934,1041333,42,543.41,0.42
+session_duration,validation,all,CatBoost MAE,MAE,1515.4898571154906,1039934,1041333,42,668.21,0.44
+session_duration,validation,all,CatBoost MAE,MedianAE,580.1574020292412,1039934,1041333,42,668.21,0.44
+session_duration,validation,all,CatBoost MAE,RMSE,2670.2920965842422,1039934,1041333,42,668.21,0.44
+session_duration,validation,all,Two-stage Long/Short,MAE,1494.3619294696618,1039934,1041333,42,1391.19,0.64
+session_duration,validation,all,Two-stage Long/Short,MedianAE,537.0347956936757,1039934,1041333,42,1391.19,0.64
+session_duration,validation,all,Two-stage Long/Short,RMSE,2713.867806268376,1039934,1041333,42,1391.19,0.64
+session_duration,test,all,CatBoost log,MAE,1720.441855070902,1105935,1105935,42,543.41,0.43
+session_duration,test,all,CatBoost log,MedianAE,600.1775143592797,1105935,1105935,42,543.41,0.43
+session_duration,test,all,CatBoost log,RMSE,2995.740145752196,1105935,1105935,42,543.41,0.43
+session_duration,test,all,CatBoost MAE,MAE,1629.1850210027035,1105935,1105935,42,668.21,0.45
+session_duration,test,all,CatBoost MAE,MedianAE,665.4868261315343,1105935,1105935,42,668.21,0.45
+session_duration,test,all,CatBoost MAE,RMSE,2784.2867512187227,1105935,1105935,42,668.21,0.45
+session_duration,test,all,Two-stage Long/Short,MAE,1609.3222702249136,1105935,1105935,42,1391.19,0.67
+session_duration,test,all,Two-stage Long/Short,MedianAE,614.0043936502967,1105935,1105935,42,1391.19,0.67
+session_duration,test,all,Two-stage Long/Short,RMSE,2835.0205099245604,1105935,1105935,42,1391.19,0.67
+session_duration,test_excl_right_edge,all,CatBoost log,MAE,1723.406962599126,1102259,1102259,42,543.41,0.43
+session_duration,test_excl_right_edge,all,CatBoost log,MedianAE,601.2580170568293,1102259,1102259,42,543.41,0.43
+session_duration,test_excl_right_edge,all,CatBoost log,RMSE,2999.671249747725,1102259,1102259,42,543.41,0.43
+session_duration,test_excl_right_edge,all,CatBoost MAE,MAE,1631.6888604280728,1102259,1102259,42,668.21,0.44
+session_duration,test_excl_right_edge,all,CatBoost MAE,MedianAE,666.4539730410839,1102259,1102259,42,668.21,0.44
+session_duration,test_excl_right_edge,all,CatBoost MAE,RMSE,2787.774729041003,1102259,1102259,42,668.21,0.44
+session_duration,test_excl_right_edge,all,Two-stage Long/Short,MAE,1611.7321216725009,1102259,1102259,42,1391.19,0.65
+session_duration,test_excl_right_edge,all,Two-stage Long/Short,MedianAE,614.6652009322213,1102259,1102259,42,1391.19,0.65
+session_duration,test_excl_right_edge,all,Two-stage Long/Short,RMSE,2838.5443164418725,1102259,1102259,42,1391.19,0.65
+session_duration,test,Unseen user in train,Two-stage Long/Short,MAE,1315.4308445551906,11946,11946,42,0.0,0.0
+session_duration,test,Unseen user in train,Two-stage Long/Short,MedianAE,360.9451609834807,11946,11946,42,0.0,0.0
+session_duration,test,Unseen user in train,Two-stage Long/Short,RMSE,2576.731716401802,11946,11946,42,0.0,0.0
+session_duration,test,Unseen user in train,user_hour 28d,MAE,1635.266821936389,11946,11946,42,0.0,0.0
+session_duration,test,Unseen user in train,user_hour 28d,MedianAE,603.5416564941406,11946,11946,42,0.0,0.0
+session_duration,test,Unseen user in train,user_hour 28d,RMSE,2870.9294304066643,11946,11946,42,0.0,0.0
+session_duration,test,Cold tower: no 28d history,Two-stage Long/Short,MAE,1903.4063114285773,267,267,42,0.0,0.0
+session_duration,test,Cold tower: no 28d history,Two-stage Long/Short,MedianAE,800.4450106070894,267,267,42,0.0,0.0
+session_duration,test,Cold tower: no 28d history,Two-stage Long/Short,RMSE,3074.1043540718506,267,267,42,0.0,0.0
+session_duration,test,Cold tower: no 28d history,user_hour 28d,MAE,2309.642378746347,267,267,42,0.0,0.0
+session_duration,test,Cold tower: no 28d history,user_hour 28d,MedianAE,1227.4326171875,267,267,42,0.0,0.0
+session_duration,test,Cold tower: no 28d history,user_hour 28d,RMSE,3477.792023102373,267,267,42,0.0,0.0
+session_duration,test,Missing coordinates,Two-stage Long/Short,MAE,1574.530852862802,146669,146669,42,0.0,0.0
+session_duration,test,Missing coordinates,Two-stage Long/Short,MedianAE,656.0605027959587,146669,146669,42,0.0,0.0
+session_duration,test,Missing coordinates,Two-stage Long/Short,RMSE,2734.6665309194736,146669,146669,42,0.0,0.0
+session_duration,test,Missing coordinates,user_hour 28d,MAE,1840.9252814412152,146669,146669,42,0.0,0.0
+session_duration,test,Missing coordinates,user_hour 28d,MedianAE,854.23779296875,146669,146669,42,0.0,0.0
+session_duration,test,Missing coordinates,user_hour 28d,RMSE,2990.655830366682,146669,146669,42,0.0,0.0
+session_duration,test,Near 3h (179-181 min),Two-stage Long/Short,MAE,4027.8720454793906,53090,53090,42,0.0,0.0
+session_duration,test,Near 3h (179-181 min),Two-stage Long/Short,MedianAE,2600.2749718639625,53090,53090,42,0.0,0.0
+session_duration,test,Near 3h (179-181 min),Two-stage Long/Short,RMSE,5812.464187878154,53090,53090,42,0.0,0.0
+session_duration,test,Near 3h (179-181 min),user_hour 28d,MAE,6573.457186476835,53090,53090,42,0.0,0.0
+session_duration,test,Near 3h (179-181 min),user_hour 28d,MedianAE,7509.1478271484375,53090,53090,42,0.0,0.0
+session_duration,test,Near 3h (179-181 min),user_hour 28d,RMSE,7317.3240470718165,53090,53090,42,0.0,0.0
+session_duration,test,Main November (excl. right edge),Two-stage Long/Short,MAE,1611.7321216725009,1102259,1102259,42,0.0,0.0
+session_duration,test,Main November (excl. right edge),Two-stage Long/Short,MedianAE,614.6652009322213,1102259,1102259,42,0.0,0.0
+session_duration,test,Main November (excl. right edge),Two-stage Long/Short,RMSE,2838.5443164418725,1102259,1102259,42,0.0,0.0
+session_duration,test,Main November (excl. right edge),user_hour 28d,MAE,1920.5806136449546,1102259,1102259,42,0.0,0.0
+session_duration,test,Main November (excl. right edge),user_hour 28d,MedianAE,837.8748779296875,1102259,1102259,42,0.0,0.0
+session_duration,test,Main November (excl. right edge),user_hour 28d,RMSE,3138.761290006191,1102259,1102259,42,0.0,0.0

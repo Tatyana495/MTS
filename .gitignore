@@ -1,0 +1,41 @@
+# Python / Numba / Pytest кэши
+__pycache__/
+*.py[cod]
+*$py.class
+*.nbc
+*.nbi
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Jupyter / IDE / локальные окружения
+.ipynb_checkpoints/
+.venv/
+venv/
+env/
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Секреты и локальные переменные
+.env
+.env.*
+*.pem
+*.key
+
+# Исходный архив, большие таблицы и бинарные модели (хранить вне Git по ТЗ, раздел 7)
+Shanghai-Telcome-Six-Months-DataSet.zip
+*.zip
+telecom_parquet/
+data/*.parquet
+results_duration/*.parquet
+results_duration/*.cbm
+
+# Временные каталоги локальных проверок и атомарные файлы
+results_smoke/
+results_audit_*/
+*.tmp.*
+*.log

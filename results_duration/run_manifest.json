@@ -1,0 +1,108 @@
+{
+  "generated_at": "2026-12-07T08:02:55.424940+00:00",
+  "seed": 42,
+  "selected_model": "Two-stage Long/Short",
+  "environment": {
+    "python": "3.13.5",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "cpu_count": 8,
+    "polars": "1.42.1",
+    "numpy": "2.1.3",
+    "pandas": "2.2.3",
+    "catboost": "1.2.10",
+    "numba": "0.61.0"
+  },
+  "inputs": {
+    "config": {
+      "path": "configs/default.yaml",
+      "sha256": "2da218e3f162a4dfb61a4ea992a0913ec28bfb8afb003bc68a6512f35bb42dd1"
+    },
+    "sessions": {
+      "path": "data/sessions.parquet",
+      "size_bytes": 160642060,
+      "sha256": "aced69ebcfcbc8cd32a33723776327cd83e15cbd164c1380d3127f6d2f5596c1"
+    },
+    "code_duration": {
+      "path": "src/duration.py",
+      "sha256": "8a9def89858520c21ce9ee8c6be2f6cf54ebcfcb0e2020ccc7080cf9e60aacb3"
+    }
+  },
+  "outputs": {
+    "catboost_duration_log.cbm": {
+      "size_bytes": 2055184,
+      "sha256": "8b7f513a67548abe458a2f30ed5a23915f4a4bab2b6beb2703ed56f33df2b8e2"
+    },
+    "catboost_duration_mae.cbm": {
+      "size_bytes": 2292680,
+      "sha256": "57b7f95214a39968fe272be2c065d767fafc2e9c264e6d76a42c270ab0cf17d6"
+    },
+    "catboost_long_classifier.cbm": {
+      "size_bytes": 1386776,
+      "sha256": "1df9472655323a010c726a621e206749bbc64af9700eb0bc7a3056044896cb72"
+    },
+    "catboost_long_expert.cbm": {
+      "size_bytes": 1343536,
+      "sha256": "bcc9e72b8adb6e6ae91496f36ec65465d1c45f772b83d0f71411742437e31308"
+    },
+    "catboost_short_expert.cbm": {
+      "size_bytes": 1381944,
+      "sha256": "20e09b52685f2bb13e67488f5a654a646618392e271b65d29043836b7c17b745"
+    },
+    "catboost_duration_quantiles.cbm": {
+      "size_bytes": 2010440,
+      "sha256": "dcafd4df09d69559103fe6565f007d6044fe408527ce2a468b1195cb93f72297"
+    },
+    "duration_predictions.parquet": {
+      "size_bytes": 41428356,
+      "sha256": "e65a26394ee44da116e4eaf934d7f1433c8ab8397cdfaa2ad18dbca1b37318d7"
+    },
+    "duration_metrics.csv": {
+      "size_bytes": 3096,
+      "sha256": "6ce8f18e900f1de598644fa557122a38e2f80bbe05716ba2ad430829961da72f"
+    },
+    "metrics.csv": {
+      "size_bytes": 12826,
+      "sha256": "d1a5cb7c779a1146e94f042466e13278750e2d0f7fb2ff4ae4010240e04b9345"
+    },
+    "duration_exclusions.csv": {
+      "size_bytes": 339,
+      "sha256": "f5d841a6de0d645e6c5518aabffe386049bc94d345da7b2799038eacf22d3a6d"
+    },
+    "duration_segments.csv": {
+      "size_bytes": 2368,
+      "sha256": "0302828cd8315195dc1701f566d6706e7fe5d8410645bb1177c9622d3f753447"
+    },
+    "duration_deciles.csv": {
+      "size_bytes": 1554,
+      "sha256": "9df0075c974259781192b09da6ebf85bdf308a6edc493991454aced68a13402e"
+    },
+    "duration_quantile_metrics.csv": {
+      "size_bytes": 2107,
+      "sha256": "3fa82d089752c22a704b3ced3e664afb66b021a22ac84958516065665c72a71a"
+    },
+    "duration_feature_importance.csv": {
+      "size_bytes": 2180,
+      "sha256": "d06d912ec4787a8c102597e78e4599ae376fbee84c0ed89e93aa5926b54814ea"
+    },
+    "duration_monitoring_daily.csv": {
+      "size_bytes": 16826,
+      "sha256": "5b8ecc39be94e0168b81d53e19ef2992f4d39cb7c4322b0d751f1ea30abfb83e"
+    },
+    "duration_monitoring_hourly.csv": {
+      "size_bytes": 6258,
+      "sha256": "ea2f1f57a46673cff20713a3432a7a5339fb10c70de4b89642848beb5434fcb7"
+    },
+    "learning_curves.json": {
+      "size_bytes": 449297,
+      "sha256": "393a80370559733a94ab9e05582cf426630d8aa17c8fa459cbfd650aa0921213"
+    },
+    "cqr_diagnostics.json": {
+      "size_bytes": 1152,
+      "sha256": "d7d7ec74a3a02a7f313b5657ac38cb6a70e90091eac9e4fdad887d0dea5724d3"
+    },
+    "duration_model_config.json": {
+      "size_bytes": 6538,
+      "sha256": "853f9a2cdc416baeaf2774027bdd982c379d61b754a6e82bd14c325d702f1d03"
+    }
+  }
+}

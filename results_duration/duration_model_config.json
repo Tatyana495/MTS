@@ -1,0 +1,272 @@
+{
+  "selected_model": "Two-stage Long/Short",
+  "selected_quantile_model": "CatBoost MultiQuantile + CQR (conservative)",
+  "quantiles_alphas": [
+    0.1,
+    0.5,
+    0.9
+  ],
+  "best_baseline": "user_hour 28d",
+  "best_baseline_window_days": 28,
+  "tuned_shrinkage": {
+    "7": {
+      "m_user": 5.0,
+      "m_hour": 10.0
+    },
+    "28": {
+      "m_user": 3.0,
+      "m_hour": 10.0
+    }
+  },
+  "warmup_days": 28,
+  "windows_days": [
+    7,
+    28
+  ],
+  "n_features": 67,
+  "use_tid_cat": false,
+  "feature_columns": [
+    "hour",
+    "weekday",
+    "is_weekend",
+    "hour_sin",
+    "hour_cos",
+    "has_location",
+    "seconds_since_prev_start",
+    "starts_last_1h",
+    "starts_last_3h",
+    "starts_last_24h",
+    "open_sessions_now",
+    "prev_start_still_open",
+    "same_tower_as_prev_start",
+    "tower_streak_len",
+    "time_on_current_tower_sec",
+    "last_completed_duration",
+    "time_since_last_completed_end",
+    "prev_was_near_3h",
+    "prev_was_zero",
+    "mean_last_3_completed",
+    "median_last_3_completed",
+    "max_last_3_completed",
+    "ewma_dur_fast",
+    "ewma_dur_slow",
+    "completed_last_24h",
+    "mean_completed_24h",
+    "near_3h_rate_24h",
+    "uc_rate_7",
+    "sc_rate_7",
+    "tc_rate_7",
+    "um_7",
+    "uavg_7",
+    "u10_7",
+    "u90_7",
+    "u_n3h_rate_7",
+    "u_zero_rate_7",
+    "hc_7",
+    "hm_7",
+    "whc_7",
+    "whm_7",
+    "tm_7",
+    "tavg_7",
+    "t_n3h_rate_7",
+    "missing_rate_7",
+    "gm_7",
+    "uc_rate_28",
+    "sc_rate_28",
+    "tc_rate_28",
+    "um_28",
+    "uavg_28",
+    "u10_28",
+    "u90_28",
+    "u_n3h_rate_28",
+    "u_zero_rate_28",
+    "hc_28",
+    "hm_28",
+    "whc_28",
+    "whm_28",
+    "tm_28",
+    "tavg_28",
+    "t_n3h_rate_28",
+    "missing_rate_28",
+    "gm_28",
+    "baseline_user_7",
+    "baseline_user_hour_7",
+    "baseline_user_28",
+    "baseline_user_hour_28"
+  ],
+  "train_fit_sample": 2200000,
+  "train_fit_total_post_warmup": 3650980,
+  "val_es_sample": 250000,
+  "val_es_total_strict": 463149,
+  "val_es_excluded_cross_oct15_16": 665,
+  "val_select_n": 576120,
+  "global_median": 729.0,
+  "learning_summary": {
+    "CatBoost log": {
+      "best_iteration": 1783,
+      "tree_count": 1784,
+      "max_iterations": 2000,
+      "hit_iteration_limit": false,
+      "best_val_loss": 1.6488
+    },
+    "CatBoost MAE": {
+      "best_iteration": 1999,
+      "tree_count": 2000,
+      "max_iterations": 2000,
+      "hit_iteration_limit": true,
+      "best_val_loss": 1495.459
+    },
+    "Two-stage Long Classifier": {
+      "best_iteration": 1193,
+      "tree_count": 1194,
+      "max_iterations": 1200,
+      "hit_iteration_limit": false,
+      "best_val_loss": 0.192
+    },
+    "Two-stage Long Expert": {
+      "best_iteration": 1163,
+      "tree_count": 1164,
+      "max_iterations": 1200,
+      "hit_iteration_limit": false,
+      "best_val_loss": 194.9333
+    },
+    "Two-stage Short Expert": {
+      "best_iteration": 1199,
+      "tree_count": 1200,
+      "max_iterations": 1200,
+      "hit_iteration_limit": true,
+      "best_val_loss": 1016.3961
+    },
+    "CatBoost MultiQuantile": {
+      "best_iteration": 899,
+      "tree_count": 900,
+      "max_iterations": 900,
+      "hit_iteration_limit": true,
+      "best_val_loss": 481.3528
+    }
+  },
+  "two_stage_diagnostics": {
+    "long_threshold_sec": 9000.0,
+    "selected_rule": "override_mae",
+    "selected_tau": 0.45,
+    "val_es_mae": 1472.3447,
+    "classifier_ap": {
+      "val_select": 0.6015,
+      "validation": 0.6035,
+      "test": 0.5812,
+      "test_excl_right_edge": 0.5813
+    },
+    "positive_rate": {
+      "val_select": 0.0979,
+      "validation": 0.0973,
+      "test": 0.1018,
+      "test_excl_right_edge": 0.1021
+    }
+  },
+  "cqr_diagnostics": {
+    "calibration_split": "val_select (2014-10-16..2014-10-31)",
+    "n_calibration": 576120,
+    "nominal_coverage": 0.8,
+    "conformal_quantile_level": 0.800002,
+    "val_select_raw_coverage": 0.80218,
+    "val_select_raw_width_sec": 5084.92,
+    "raw_cqr_delta_sec": 0.0,
+    "conservative_cqr_delta_sec": 0.0,
+    "cqr_score_quantiles": {
+      "q50": -287.1897,
+      "q75": -12.456,
+      "q78": -3.7015,
+      "q79": -0.8738,
+      "q80": 0.0,
+      "q81": 1.9965,
+      "q85": 19.4557,
+      "q90": 149.0097
+    },
+    "share_negative_or_zero_scores": 0.80218
+  },
+  "monitoring_thresholds": {
+    "ref_val_select_median_mae": 1489.72,
+    "ref_val_select_median_bias_sec": -524.71,
+    "mae_alert_threshold": 1713.17,
+    "min_coverage_threshold": 0.75,
+    "max_abs_bias_shift_sec": 150.0,
+    "test_alert_days": 0
+  },
+  "seed": 42,
+  "catboost_params": {
+    "iterations": 2000,
+    "depth": 6,
+    "learning_rate": 0.075,
+    "l2_leaf_reg": 5.0,
+    "border_count": 128,
+    "random_seed": 42,
+    "thread_count": 8,
+    "verbose": false,
+    "allow_writing_files": false,
+    "early_stopping_rounds": 60
+  },
+  "feature_engineering_seconds": 47.92,
+  "total_seconds": 2393.74,
+  "top_feature_importance": [
+    {
+      "feature": "hm_28",
+      "importance": 20.67972562681661
+    },
+    {
+      "feature": "ewma_dur_fast",
+      "importance": 11.58940196582922
+    },
+    {
+      "feature": "last_completed_duration",
+      "importance": 10.235985492065993
+    },
+    {
+      "feature": "time_since_last_completed_end",
+      "importance": 10.184624876029046
+    },
+    {
+      "feature": "baseline_user_hour_28",
+      "importance": 8.542913075515878
+    },
+    {
+      "feature": "open_sessions_now",
+      "importance": 4.813421110362932
+    },
+    {
+      "feature": "ewma_dur_slow",
+      "importance": 4.594774509758586
+    },
+    {
+      "feature": "hour",
+      "importance": 4.466906022121858
+    },
+    {
+      "feature": "seconds_since_prev_start",
+      "importance": 2.98878678986725
+    },
+    {
+      "feature": "hour_sin",
+      "importance": 2.479931558589336
+    },
+    {
+      "feature": "mean_last_3_completed",
+      "importance": 2.4342027881619788
+    },
+    {
+      "feature": "baseline_user_hour_7",
+      "importance": 2.187389837730168
+    },
+    {
+      "feature": "hour_cos",
+      "importance": 2.1299524932319827
+    },
+    {
+      "feature": "mean_completed_24h",
+      "importance": 1.6245063655723384
+    },
+    {
+      "feature": "median_last_3_completed",
+      "importance": 1.118793224282069
+    }
+  ]
+}

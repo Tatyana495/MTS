@@ -1,0 +1,43 @@
+{
+  "generated_at": "2026-12-07T08:10:27.492846+00:00",
+  "config_path": "configs/default.yaml",
+  "config_sha256": "2da218e3f162a4dfb61a4ea992a0913ec28bfb8afb003bc68a6512f35bb42dd1",
+  "code_sha256": "98c0d15c8c7fbd8f6c19742070b4b54ddf9c6e6ac474f1f2e57c557ce1808002",
+  "environment": {
+    "python": "3.13.5",
+    "platform": "Windows-10-10.0.19045-SP0",
+    "polars": "1.42.1",
+    "numpy": "2.1.3",
+    "cpu_count": 8
+  },
+  "artifacts": {
+    "sessions.parquet": {
+      "size_bytes": 160642060,
+      "sha256": "aced69ebcfcbc8cd32a33723776327cd83e15cbd164c1380d3127f6d2f5596c1"
+    },
+    "towers.parquet": {
+      "size_bytes": 49425,
+      "sha256": "9b84c1e7538932912ffcf8542ea16bbce5ff619622da46991b39a6ffb8b81a53"
+    },
+    "coverage_calendar.parquet": {
+      "size_bytes": 5006,
+      "sha256": "3badea9241113a118b7fb5d6e5de401a4bc2c07addc9d4c71c2334008ed47876"
+    },
+    "coverage_15min.parquet": {
+      "size_bytes": 208023,
+      "sha256": "8ca725d85ba1250f60c7093796e1a0ea83089d7c6efbd991ecb8ef699212d8fd"
+    },
+    "sample_sessions.parquet": {
+      "size_bytes": 4782252,
+      "sha256": "9e20bbd4c2eb5ec81b1b9e9b12ab9007aef6126c452e45fb2f3fcdcb9d8546d4"
+    },
+    "sample_towers.parquet": {
+      "size_bytes": 32598,
+      "sha256": "05f87ee47eb5b8a5b03cc7fe7c794a54a501f641e5fdcbb8df0ba072e4dd1bee"
+    },
+    "data_quality.json": {
+      "size_bytes": 4535,
+      "sha256": "8a32d7865e439921954702e41e81047942ef105563171e7b8688c13044dd3118"
+    }
+  }
+}
