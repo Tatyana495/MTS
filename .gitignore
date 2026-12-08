@@ -39,3 +39,10 @@ results_smoke/
 results_audit_*/
 *.tmp.*
 *.log
+data/*.parquet
+results*/
+*.log
+full_nt.pid
+__pycache__/
+.venv/
+Shanghai-Telcome-Six-Months-DataSet/

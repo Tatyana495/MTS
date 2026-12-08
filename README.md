@@ -73,3 +73,46 @@ python -m src.pipeline --config configs/default.yaml --sessions data/sample_sess
 1. Y. Li, A. Zhou, X. Ma, S. Wang, *Profit-aware Edge Server Placement*, IEEE Internet of Things Journal, 2022.
 2. Y. Guo, S. Wang, A. Zhou, J. Xu, J. Yuan, C.-H. Hsu, *User Allocation-aware Edge Cloud Placement in Mobile Edge Computing*, Software: Practice and Experience, 2020.
 3. S. Wang, Y. Guo, N. Zhang, P. Yang, A. Zhou, X. Shen, *Delay-aware Microservice Coordination in Mobile Edge Computing: A Reinforcement Learning Approach*, IEEE Transactions on Mobile Computing, 2021.
+
+## Этап 2: next_tower — предсказание следующей башни
+
+Модель предсказывает, в какую башню (cell tower) пользователь переключится
+в следующей сессии. Пайплайн: `src/next_tower.py`, конфиг: `configs/default.yaml`.
+
+### Результаты (полный датасет: 6 950 877 сессий, test-сплит)
+
+| Модель         | hit@1 | hit@3 | hit@5 | mrr@5 | hit@3 (changed) |
+|----------------|-------|-------|-------|-------|-----------------|
+| current_tower  | 0.656 | 0.659 | 0.660 | 0.672 | 0.007           |
+| user_top       | 0.438 | 0.691 | 0.768 | 0.585 | 0.494           |
+| markov         | 0.602 | 0.730 | 0.778 | 0.684 | 0.250           |
+| **ranker**     | **0.661** | **0.834** | **0.875** | **0.755** | **0.519** |
+
+- `all` — все evaluable-запросы test-сплита (904 493); `changed` — только сессии
+  со сменой башни (310 962), самая честная метрика: current_tower здесь по
+  определению не работает.
+- candidate_recall = 0.935: правильная башня попадает в шорт-лист из 30
+  кандидатов в 93,5% случаев.
+- Ranker (CatBoost, QueryRMSE, 400 итераций) обучается на сигналах бейслайнов
+  + временных фичей и обгоняет каждый бейслайн по отдельности.
+
+### Важные заметки для следующих участников
+
+1. **Память.** Полный прогон на машине с ~8 ГБ RAM падал по OOM из-за
+   дефолтных dtype'ов pandas. В `next_tower.py` после `read_parquet` строки
+   кастуются в `category`, float'ы — в `float32` (df: 4–5 GiB → 0.47 GiB).
+   Не убирай этот блок. Дополнительно добавлен своп 6G (`/swapfile`).
+2. **Время прогона.** Полный прогон: ~54 мин (24 мин обучение ranker'а,
+   29 мин инференс). Smoke-прогон на сэмпле даёт hit@3 = 0.813 против 0.834
+   на полном — согласуется, сэмпл-прокол валиден.
+3. **Вывод результатов.** Полный прогон пишет в `results_next_tower/`,
+   smoke — в `results_nt_smoke/` (не коммитятся). Метрики полного прогона:
+   `results_next_tower/next_tower_metrics.csv`, параметры прогона —
+   `run_manifest.json` (сплиты 2014-06-01 / 2014-10-01 / 2014-11-01,
+   seed 42).
+4. **Известный узкий участок.** hit@1 на сценарии `changed`: user_top даёт
+   0.226 против 0.041 у ranker'а. Ranker силён в глубине шорт-листа, а не на
+   первой позиции. Направление для улучшения: блендинг score'а ranker'а с
+   частотой башни пользователя.
+5. **Воспроизведение:** `python -u -m src.next_tower --config configs/default.yaml`
+

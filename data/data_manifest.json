@@ -1,19 +1,19 @@
 {
-  "generated_at": "2026-12-07T08:10:27.492846+00:00",
+  "generated_at": "2026-12-07T20:58:18.121317+00:00",
   "config_path": "configs/default.yaml",
-  "config_sha256": "2da218e3f162a4dfb61a4ea992a0913ec28bfb8afb003bc68a6512f35bb42dd1",
+  "config_sha256": "d40106d4ed7821a24aec5dea8f6affc1f5411426374ca6e4b322462511bd8164",
   "code_sha256": "98c0d15c8c7fbd8f6c19742070b4b54ddf9c6e6ac474f1f2e57c557ce1808002",
   "environment": {
-    "python": "3.13.5",
-    "platform": "Windows-10-10.0.19045-SP0",
-    "polars": "1.42.1",
-    "numpy": "2.1.3",
-    "cpu_count": 8
+    "python": "3.10.12",
+    "platform": "Linux-5.15.0-204-generic-x86_64-with-glibc2.35",
+    "polars": "1.44.2",
+    "numpy": "2.2.6",
+    "cpu_count": 2
   },
   "artifacts": {
     "sessions.parquet": {
-      "size_bytes": 160642060,
-      "sha256": "aced69ebcfcbc8cd32a33723776327cd83e15cbd164c1380d3127f6d2f5596c1"
+      "size_bytes": 160645384,
+      "sha256": "fdfaa2aeb1a195d196121273b2278abb2e5a2755da3c3378a99bc6bd240d2afa"
     },
     "towers.parquet": {
       "size_bytes": 49425,
@@ -28,16 +28,16 @@
       "sha256": "8ca725d85ba1250f60c7093796e1a0ea83089d7c6efbd991ecb8ef699212d8fd"
     },
     "sample_sessions.parquet": {
-      "size_bytes": 4782252,
-      "sha256": "9e20bbd4c2eb5ec81b1b9e9b12ab9007aef6126c452e45fb2f3fcdcb9d8546d4"
+      "size_bytes": 4768439,
+      "sha256": "972d71f131bfdb64e7cc9f941803772377186bb67cded052f9bf724ce3e72e90"
     },
     "sample_towers.parquet": {
       "size_bytes": 32598,
       "sha256": "05f87ee47eb5b8a5b03cc7fe7c794a54a501f641e5fdcbb8df0ba072e4dd1bee"
     },
     "data_quality.json": {
-      "size_bytes": 4535,
-      "sha256": "8a32d7865e439921954702e41e81047942ef105563171e7b8688c13044dd3118"
+      "size_bytes": 4402,
+      "sha256": "d824f7f08f9be1a37854d1e29c26d1d268cafacef53cb6783040b2a71c5958d5"
     }
   }
 }
