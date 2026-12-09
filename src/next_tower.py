@@ -1,4 +1,4 @@
-"""src/next_tower.py — Участник 2: прогноз следующей точки подключения.
+"""src/next_tower.py — Участник 2. Прогноз следующей точки подключения
 
 Ключевые принципы (ТЗ, разделы 4 и 5):
 - Момент прогноза s_cur = start_ts текущей сессии; используются только события
@@ -112,7 +112,9 @@ def resolve_cfg(cfg):
     paths = dict(PATH_DEFAULTS)
     paths.update(cfg.get("paths") or {})
     split = dict(SPLIT_DEFAULTS)
-    split.update(cfg.get("split") or {})
+    split.update(cfg.get("splits") or cfg.get("split") or {})  # в yaml секция 'splits'
+    # val_select_start может жить как в next_tower, так и в splits — берём с приоритетом
+    ntc["val_select_start"] = split.get("val_select_start", ntc["val_select_start"])
     return ntc, paths, split
 
 
@@ -151,7 +153,7 @@ class TrainGlobals:
         d = self._dist_cache.get(key)
         if d is None:
             if len(self._dist_cache) > 3_000_000:
-                self._dist_cache.clear()
+                self._dist_cache.clear() # страховка от OOM: 3 млн пар ~ несколько сотен МБ
             pa = self.tower_pos.get(a)
             pb = self.tower_pos.get(b)
             if pa is None or pb is None:
@@ -163,8 +165,13 @@ class TrainGlobals:
 
 
 def build_train_globals(train_df, towers_df, ntc):
-    """Словари/граф переходов подгоняются ТОЛЬКО на train (июнь–сентябрь).
-    Персональная история пользователей обновляется каузально и в val/test."""
+    """Глобальные словари и граф переходов. Строятся только по train-периоду
+    (июнь–сентябрь).
+    Персональная история пользователей, наоборот, обновляется
+    на лету в UserState по мере прохода по val/test.
+
+    Markov-переходы считаются строго между соседними сессиями одного
+    пользователя."""
     known = train_df[train_df["tower_id"].notna()]
     tower_pop = Counter(known["tower_id"].to_numpy())
     slot_minutes = int(ntc["slot_minutes"])
@@ -175,7 +182,7 @@ def build_train_globals(train_df, towers_df, ntc):
         slots = (hours * 60 + minutes) // slot_minutes
         for s, t in zip(slots, known["tower_id"].to_numpy()):
             slot_pop[int(s)][t] += 1
-    # Переходы считаются только между СОСЕДНИМИ сессиями пользователя, у обеих
+    # Переходы считаются только между соседними сессиями пользователя, у обеих
     # известны координаты: переход через неизвестную точку не склеивается.
     full = train_df.sort_values(["user_id", "start_ts", "session_id"], kind="mergesort")
     prev_t = full.groupby("user_id", sort=False)["tower_id"].shift(1)
@@ -244,6 +251,10 @@ class UserState:
         self.recent = deque(maxlen=max(1, int(recent_maxlen)))
 
     def add(self, t, ts, hour, dow):
+        """Добавить событие в личную историю. Вызывается после обработки всех
+        запросов данного момента времени — сессии с одинаковым start_ts
+        не видят друг друга. t=None (нет координат) только сбрасывает
+        prev_known. Переход через неизвестную точку не создаётся."""
         if t is None:
             self.prev_known = None
             return
@@ -269,6 +280,16 @@ def _sample_hit(session_id, rate):
 
 
 def collect_candidates(cur, state, G, ntc, slot, target_hint=None):
+    """Шорт-лист кандидатов (retrieval-ступень). Источники добавляются
+    в порядке убывания личности сигнала: текущая -> личный топ -> личные
+    переходы -> глобальный markov -> популярное в слоте -> глобальный топ ->
+    гео-соседи -> недавние. При обрезке до max_candidates выживают более
+    ранние (более личные) источники.
+
+    target_hint подмешивает истинную цель только в train-режиме
+    (train_include_target): модель должна видеть позитивные примеры.
+    В eval подсказка не передаётся — иначе утечка ответа.
+    """
     cand, seen = [], set()
 
     def add(t):
@@ -307,6 +328,11 @@ def collect_candidates(cur, state, G, ntc, slot, target_hint=None):
 
 
 def cand_features(cur, cand, ts, hour, slot, dow, state, G, ntc):
+    """20 признаков одного кандидата. Все — строго причинные: считаются
+    из истории, существовавшей на момент start_ts текущей сессии.
+    Группы: личные счётчики (user_*) -> давность (recency) -> глобальные
+    (glob_*) -> markov с лапласовским сглаживанием -> геометрия -> контекст.
+    """
     tot = max(1, state.total_known)
     lv = state.last_visit.get(cand)
     if lv is None:
@@ -345,7 +371,8 @@ def iter_user_queries(df, G, ntc, p_start, p_end, mode, sample_rate=0.0, stats=N
     """Генератор оценимых запросов в [p_start, p_end).
 
     mode='train': к кандидатам может добавляться истинная цель (только для
-    обучения; train_include_target). mode='eval': цель в кандидаты НЕ
+    обучения; train_include_target). 
+    mode='eval': цель в кандидаты не
     подмешивается. Признаки строго причинные: история = события с
     start_ts < s_cur (сессии с тем же стартом не учитываются).
     """
@@ -353,7 +380,7 @@ def iter_user_queries(df, G, ntc, p_start, p_end, mode, sample_rate=0.0, stats=N
     max_gap = pd.Timedelta(hours=float(ntc["max_gap_hours"]))
     min_hist = int(ntc["min_user_history"])
     slot_minutes = int(ntc["slot_minutes"])
-    for user, sub in df.groupby("user_id", sort=False):
+    for user, sub in df.groupby("user_id", sort=False, observed=True):
         if not len(sub):
             continue
         sub = sub.sort_values(["start_ts", "session_id"], kind="mergesort")
@@ -362,6 +389,8 @@ def iter_user_queries(df, G, ntc, p_start, p_end, mode, sample_rate=0.0, stats=N
         nt = sub["start_ts"].shift(-1).to_numpy()
         nt_tw = sub["tower_id"].shift(-1).to_numpy()
         for i in range(n - 2, -1, -1):
+            # каскад одновременных стартов: если следующая сессия началась
+            # в ту же секунду, «следующей» считаем ту, что после группы
             if nt[i] == ts_col[i]:
                 nt[i] = nt[i + 1]
                 nt_tw[i] = nt_tw[i + 1]
@@ -425,7 +454,7 @@ def iter_user_queries(df, G, ntc, p_start, p_end, mode, sample_rate=0.0, stats=N
                     feats = [cand_features(cur, c, ts_i, hour, slot, dow, state, G, ntc)
                              for c in cands]
                     yield q, cands, feats
-            # раскрытие истории — строго ПОСЛЕ обработки запросов этого момента
+            # раскрытие истории — строго после обработки запросов этого момента
             for k in range(i, j):
                 r = rows[k]
                 t = r[IT_TWR] if r[IT_HAS] else None
@@ -434,6 +463,11 @@ def iter_user_queries(df, G, ntc, p_start, p_end, mode, sample_rate=0.0, stats=N
 
 
 def baseline_order(name, cands, feats, cur):
+    """Скоринг бейслайнов поверх одного списка кандидатов — так сравнение
+    моделей честное: различия только в порядке, а не в наборе кандидатов.
+    markov — цепочка бекофа: персональный переход -> личная частота ->
+    глобальная популярность. tie-break по глобальной популярности делает
+    порядок детерминированным."""
     if name == "current_tower":
         scores = [f[FIDX["is_current"]] for f in feats]
         tie = [f[FIDX["glob_count"]] for f in feats]
@@ -466,7 +500,7 @@ def _acc_add(d, q, pos, n_cands, in_cand):
             d["hit3"] += 1
         if pos < 5:
             d["hit5"] += 1
-        d["rr"] += 1.0 / (pos + 1)
+            d["rr"] += 1.0 / (pos + 1)  # mrr@5: обратный ранг только в пределах @5
 
 
 def _acc_empty():
@@ -571,7 +605,7 @@ def run(config_path="configs/default.yaml", sessions_path=None, out_dir=None,
         ntc["ranker"]["random_seed"] = seed
 
     df = pd.read_parquet(sessions_path)
-    # --- экономия памяти: строки -> category, float64 -> float32 ---
+    # экономия памяти: строки -> category, float64 -> float32 
     for _c in df.columns:
         if _c in ("user_id", "source_file", "split"):
             df[_c] = df[_c].astype("category")
@@ -588,8 +622,8 @@ def run(config_path="configs/default.yaml", sessions_path=None, out_dir=None,
     if sample_users:
         uids = sorted(df["user_id"].astype(str).unique(),
                       key=lambda u: hashlib.md5(u.encode("utf-8")).hexdigest())
-        df = df[df["user_id"].astype(str).isin(keep)]
-    df = df.sort_values(["user_id", "start_ts", "session_id"], kind="mergesort").reset_index(drop=True)
+        keep = set(uids[:int(sample_users)])  # детерминированный выбор первых N по md5
+        df = df[df["user_id"].astype(str).isin(keep)].reset_index(drop=True)
 
     towers_path = paths["towers"]
     towers_df = pd.read_parquet(towers_path) if os.path.exists(towers_path) else None
@@ -776,6 +810,11 @@ def verify_next_tower_artifacts(out_dir):
         issues.append("NaN values in predictions")
     if not os.path.exists(os.path.join(out_dir, "run_manifest.json")):
         issues.append("missing: run_manifest.json")
+    # каждое предсказание должно относиться к тестовому периоду
+    if "prediction_ts" in p.columns and len(p):
+        ts = pd.to_datetime(p["prediction_ts"])
+        if ts.min() < pd.Timestamp("2014-11-01") or ts.max() >= pd.Timestamp("2014-12-01"):
+            issues.append("predictions outside test period")
     return issues
 
 
