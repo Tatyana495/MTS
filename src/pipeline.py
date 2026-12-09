@@ -55,6 +55,24 @@ def run_pipeline(
         out_dir_override=out_dir_override,
     )
 
+    # --- Участник 2: следующая точка подключения ---
+    try:
+        from .next_tower import run as run_next_tower, verify_next_tower_artifacts
+        nt_out_dir = (str(out_dir_override / "next_tower")
+                      if out_dir_override is not None
+                      else str(cfg.get("paths", {}).get("out_dir", "results_next_tower")))
+        man_nt = run_next_tower(config_path=str(cfg_path),
+                                sessions_path=str(sessions_path),
+                                out_dir=nt_out_dir)
+        issues_nt = verify_next_tower_artifacts(nt_out_dir)
+        print("[pipeline] next_tower: OK, выбрана модель:", man_nt["chosen_model"])
+        if issues_nt:
+            print("[pipeline] next_tower: предупреждения автосверки:", issues_nt)
+    except Exception as e:
+        print("[pipeline] next_tower: SKIPPED/FAILED:", e)
+
+
+
     print("[pipeline] Статус модулей других участников (вне границ части 1 ТЗ):", flush=True)
     for mod_name, desc in PENDING_TEAM_MODULES:
         mod_file = root / "src" / f"{mod_name}.py"

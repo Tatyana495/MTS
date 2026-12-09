@@ -1,21 +1,17 @@
-# Единая конфигурация проекта Shanghai Telecom Hackathon (ТЗ, раздел 7)
 seed: 42
 timezone: Asia/Shanghai
-
 paths:
   raw_archive: Shanghai-Telcome-Six-Months-DataSet.zip
   raw_parquet_dir: telecom_parquet
   data_dir: data
   duration_out_dir: results_duration
   metrics_csv: results_duration/metrics.csv
-
 splits:
-  train_start: "2014-06-01T00:00:00"
-  val_start: "2014-10-01T00:00:00"
-  val_select_start: "2014-10-16T00:00:00"  # 1-15 окт: early stopping / тюнинг; 16-31 окт: выбор модели и калибровка
-  test_start: "2014-11-01T00:00:00"
-  end: "2014-12-01T00:00:00"
-
+  train_start: '2014-06-01T00:00:00'
+  val_start: '2014-10-01T00:00:00'
+  val_select_start: '2014-10-16T00:00:00'
+  test_start: '2014-11-01T00:00:00'
+  end: '2014-12-01T00:00:00'
 data_preparation:
   geo_box:
     lat_min: 30.6
@@ -24,25 +20,33 @@ data_preparation:
     lon_max: 122.1
   coverage:
     bin_minutes: 15
-    # Алгоритмический порог сбоя покрытия (подбирается по медиане train для каждого часа суток)
-    relative_drop_threshold: 0.20
+    relative_drop_threshold: 0.2
     min_abs_starts_threshold: 50
-    right_edge_hours: 3  # 2014-11-30 21:00..23:59 — краевое правое усечение архива
+    right_edge_hours: 3
   sample:
     n_users: 300
     seed: 42
-
 duration:
-  warmup_days: 28  # Исключить первые 28 дней train (1-28 июня) из обучения модели, чтобы убрать смещение неполного окна
-  windows_days: [7, 28]  # 24ч покрываются точными event-time признаками
-  baseline_windows_days: [7, 28]
-  # Сетка плавного shrinkage для baseline (подбирается на первой половине октября)
+  warmup_days: 28
+  windows_days:
+  - 7
+  - 28
+  baseline_windows_days:
+  - 7
+  - 28
   shrinkage_grid:
-    m_user: [3.0, 5.0, 10.0, 20.0]
-    m_hour: [2.0, 5.0, 10.0]
+    m_user:
+    - 3.0
+    - 5.0
+    - 10.0
+    - 20.0
+    m_hour:
+    - 2.0
+    - 5.0
+    - 10.0
   catboost:
-    train_limit: 2200000  # 2.2M (~60% post-warmup train); null для полного train
-    val_es_limit: 250000  # выборка из 1-й половины октября для early stopping
+    train_limit: 2200000
+    val_es_limit: 250000
     iterations: 2000
     depth: 6
     learning_rate: 0.075
@@ -50,9 +54,9 @@ duration:
     thread_count: 8
     l2_leaf_reg: 5.0
     border_count: 128
-    use_tid_cat: false  # tid имел важность 0.049%; tower-статистики уже закодированы численно (3x быстрее)
+    use_tid_cat: false
   two_stage:
-    long_threshold_sec: 9000  # длинный режим (хвост и 3-часовой пик >= 150 мин)
+    long_threshold_sec: 9000
     clf_iterations: 1200
     expert_iterations: 1200
     short_train_limit: 1500000
@@ -60,14 +64,44 @@ duration:
     depth: 6
     early_stopping_rounds: 50
   quantiles:
-    alphas: [0.1, 0.5, 0.9]
+    alphas:
+    - 0.1
+    - 0.5
+    - 0.9
     train_limit: 800000
     iterations: 900
     depth: 6
     learning_rate: 0.08
     early_stopping_rounds: 50
-    nominal_coverage: 0.80
+    nominal_coverage: 0.8
   monitoring:
-    mae_drift_rel_threshold: 0.15  # алерт, если дневная MAE превышает медиану val_select более чем на 15%
-    min_coverage_threshold: 0.75   # алерт, если дневное покрытие P10-P90 падает ниже 75%
-    max_abs_bias_shift_sec: 150.0  # алерт, если смещение (bias - ref_bias_val_select) выходит за ±150 с
+    mae_drift_rel_threshold: 0.15
+    min_coverage_threshold: 0.75
+    max_abs_bias_shift_sec: 150.0
+next_tower:
+  max_candidates: 30
+  user_top_k: 10
+  personal_trans_top_k: 10
+  markov_top_k: 10
+  slot_top_k: 10
+  global_top_k: 10
+  neighbor_top_k: 8
+  recent_k: 5
+  recency_tau_hours: 168.0
+  max_gap_hours: 48.0
+  slot_minutes: 15
+  markov_alpha: 1.0
+  min_user_history: 3
+  train_query_sample: 20000
+  eval_chunk_queries: 40000
+  baselines:
+  - current_tower
+  - user_top
+  - markov
+  ranker:
+    enabled: true
+    loss_function: QueryRMSE
+    iterations: 400
+    depth: 6
+    learning_rate: 0.1
+    train_include_target: true
