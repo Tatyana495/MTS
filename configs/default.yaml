@@ -105,3 +105,27 @@ next_tower:
     depth: 6
     learning_rate: 0.1
     train_include_target: true
+clustering:
+  window_days: 28
+  min_sessions: 4
+  min_towers: 1
+  best_k: 4
+  kmeans_n_init: 50
+  scaler: robust
+  seed: 42
+  
+  features: [n_sessions, active_days, n_towers, med_duration, p90_duration, long_session_share, night_share, weekend_share, sessions_per_day]
+  diag_features: [missing_coords_share, overlap_share, zero_share]
+  skewed: [n_sessions, n_towers, p90_duration, med_duration]
+
+  # Даты
+  train_snapshots: ['2014-07-01T00:00:00', '2014-08-01T00:00:00', '2014-09-01T00:00:00']
+  as_of_ts: '2014-10-01T00:00:00'
+anomalies:
+  max_gap_hours: 48
+  transition_alpha: 1.0
+  iso_contamination: 0.01
+  synthetic_levels: [3, 5, 10]
+  synthetic_seed: 42
+  top_n_review: 50
+

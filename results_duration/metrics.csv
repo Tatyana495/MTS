@@ -380,3 +380,7 @@ next_tower,test,repeated,candidate_generator,candidate_recall,1.0,593531,1105935
 next_tower,test,known_only,candidate_generator,candidate_recall,0.935215,904493,1105935,42,2396.74,2501.03
 next_tower,test,changed,candidate_generator,candidate_recall,0.811559,310962,1105935,42,2396.74,2501.03
 next_tower,test,cold,candidate_generator,candidate_recall,0.861423,267,1105935,42,2396.74,2501.03
+clustering,train,all,kmeans,silhouette,0.2796489275162049,17769,17769,42,7.67,0.0
+clustering,train,all,kmeans,davies_bouldin,1.2480534951437383,17769,17769,42,7.67,0.0
+anomalies,test,observed,rule,alert_rate,0.02921809239270123,5100641,5100641,42,0.0,0.0
+anomalies,test,observed,isolation_forest,alert_rate,0.01000011567173616,5100641,5100641,42,0.0,0.0
