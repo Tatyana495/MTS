@@ -1,9 +1,9 @@
 # Итоговый интеграционный аудит проекта Shanghai Telecom Hackathon
 
-- **Дата аудита:** 2026-12-13 (финальное обновление после полных перепрогонов частей 2, 3, 4 и 5)
+- **Дата аудита:** 2026-12-14 (обновлено после финального строгого аудита AUD-01–AUD-17; полный отчёт см. в [FINAL_STRICT_AUDIT.md](FINAL_STRICT_AUDIT.md))
 - **Ветка интеграции:** `integration/final`
 - **Репозиторий:** `https://github.com/Tatyana495/MTS`
-- **Проверенное окружение:** Python `3.13.5` (`C:\Users\demya\anaconda3\python.exe`), Windows 10/11, 15,39 ГБ RAM (`5,73–6,00 ГБ` свободно перед полными прогонами), 160,19 ГБ свободно на диске `C:`
+- **Проверенное окружение:** Python `3.13.5` (Anaconda + чистое `venv`), Windows 10/11, 15,39 ГБ RAM, >150 ГБ свободно на системном диске
 - **Ключевые версии библиотек:** `polars 1.42.1`, `pandas 2.2.3`, `pyarrow 25.0.0`, `numpy 2.1.3`, `scipy 1.18.0`, `catboost 1.2.10`, `scikit-learn 1.6.1`, `numba 0.61.0`, `pytest 8.3.4`, `PyYAML 6.0.3`, `psutil 5.9.0`
 
 ---
@@ -31,7 +31,7 @@
 | `configs/default.yaml` | В HEAD были секции `next_tower`, `clustering`, `anomalies`; в `tower-load-downtime` — комментарии `monitoring` и секции `load`, `downtime` | Объединены все 5 частей в едином валидном YAML, добавлены явные `paths.*_out_dir`, сохранены комментарии и единая сетка `splits` | **PASS** |
 | `requirements.txt` и `requirements-load.txt` | Конфликт точных версий `scikit-learn==1.10.0` (HEAD) vs `scikit-learn==1.8.0` + `psutil==7.2.2` (theirs) при установленной `1.6.1` в Python 3.13.5 | В `requirements.txt` объединены все зависимости 5 частей с совместимыми нижними границами (`>=...`), совместимыми с Python 3.11–3.13. `requirements-load.txt` сохранён как опциональный pinned-снимок (на него ссылаются `README_TASK_3.md` и `README_TASK_5.md`) | **PASS** |
 | `src/pipeline.py` | HEAD запускал `duration` + `next_tower` + `clustering` (перезаписывая `results_duration/metrics.csv`); theirs запускал `duration` + `load` + `downtime` + подпроцессы для 2/4 в `results_team/` | Создан единый `src/pipeline.py` для всех 6 модулей (`duration`, `next_tower`, `load`, `clustering`, `anomalies`, `downtime`) с однократной проверкой `prepare_data`, изолированными `effective.yaml` и `metrics.csv`, автосверкой артефактов, поддержкой `--tasks` и агрегацией в корневой `metrics.csv` без изменения `results_duration/metrics.csv` | **PASS** |
-| `README.md` | Разрозненные описания частей 1, 2, 4 (HEAD) и 3, 5 (theirs), плюс персональный путь `~/mle_projects/mts_pract/MTS` | Конфликт разрешён в merge-коммите и затем переработан в единый финальный `README.md` со всеми 12 разделами, таблицей реальных результатов и без локальных путей | **PASS** |
+| `README.md` | Разрозненные описания частей 1, 2, 4 (HEAD) и 3, 5 (theirs), плюс персональный локальный путь участника | Конфликт разрешён в merge-коммите и затем переработан в единый финальный `README.md` со всеми 12 разделами, таблицей реальных результатов и без локальных путей | **PASS** |
 | `backup/part1-local` (`4f154d3`) | Локальные правки `.gitignore`, `README.md`, `reports/AUDIT_PART1.md` по исключению `Participant1_Report.html` | Полезные правки аккуратно интегрированы вручную без слепого `cherry-pick` | **PASS** |
 
 ---
@@ -58,7 +58,7 @@
 | Совместимость схем, типов, единиц и timestamps | Единый часовой пояс `Asia/Shanghai`, длительность в секундах (`duration_sec`) в частях 1/4, в минутах в части 5, 15-минутные окна (`900 с`) в частях 3/5. В `src/next_tower.py` исправлено чтение ключей `splits` (`val_start`/`test_start`/`end`) из `configs/default.yaml` | **PASS** |
 | Согласованность `train / validation / test` | Единые границы: train `июнь–сентябрь`, validation `октябрь` (`1–15 окт` tuning/ES, `16–31 окт` выбор модели в частях 1–2), test `ноябрь` | **PASS** |
 | Отсутствие циклических зависимостей и корректность импортов | Проверен импорт всех 15 модулей `src.*` (`test_all_src_modules_import_cleanly`); циклических импортов нет | **PASS** |
-| Отсутствие абсолютных путей в коде и конфигах | Проверены все `*.py`, `*.yaml`, `*.md`, `*.ipynb`. Из `README.md` удалён личный путь `~/mle_projects/mts_pract/MTS`. В коде `src/` и конфигах `configs/` машинозависимых путей нет (в историческом отчёте `reports/AUDIT_PART1.md` сохранены справочные упоминания как документ аудита) | **PASS** |
+| Отсутствие абсолютных путей в коде и конфигах | Проверены все `*.py`, `*.yaml`, `*.md`, `*.ipynb`. Из `README.md`, `reports/AUDIT_PART1.md` и `reports/INTEGRATION_AUDIT.md` удалены персональные локальные пути участников | **PASS** |
 | Независимый и последовательный запуск всех частей | Каждый модуль запускается автономно (`python -m src.<module>`), поддерживается выборочный (`--tasks`) и полный последовательный запуск через `src/pipeline.py` | **PASS** |
 | Воспроизводимость (`seed: 42`) | Фиксированный `seed=42` во всех 5 частях, детерминированная генерация и сохранение `run_manifest.json` | **PASS** |
 
@@ -77,9 +77,10 @@
 | `src/downtime.py`, `src/downtime_data.py`, `src/downtime_scores.py`, `src/downtime_eval.py`, `src/downtime_demo.py`, `src/risk_template.html` | Часть 5: детекция эпизодов неактивности с левым/правым цензурированием, сценарии `early` и `post15`, `CatBoostClassifier`, `KM`/`CatBoost MAE` регрессия остатка, cooldown-уведомления и автономная HTML-карта рисков |
 | `src/pipeline.py` | Единый оркестратор всех 6 модулей с защитой `results_duration/metrics.csv` и сводным `metrics.csv` |
 | `src/build_report.py` | Сборка автономного HTML-отчёта части 1 (`Participant1_Report.html`) |
-| `tests/test_*.py` | 7 тестовых модулей (61 автотест: модульные, причинные/мутационные, интеграционные и SHA-256 проверка манифестов) |
-| `reports/downtime/Shanghai_Telecom.pdf` | Командная презентация (11 слайдов, охватывает все 5 частей) |
-| `*.ipynb` | 7 выполненных ноутбуков с графиками (`Shanghai_Telecom_EDA`, `Data_Preparation`, `Session_Duration`, `Tower_Load`, `Clustering_dev`, `Anomalies_dev`, `Downtime`) |
+| `tests/test_*.py` | 7 тестовых модулей (72 автотеста: модульные, причинные/мутационные, интеграционные и SHA-256 проверка манифестов) |
+| `reports/FINAL_STRICT_AUDIT.md` | Итоговый отчёт по строгому аудиту AUD-01–AUD-17, до/после и трём независимым вердиктам |
+| `reports/PRESENTATION_UPDATES.md` | Актуальные цифры и формулировки для 15-слайдовой презентации `Jazz_Team_Telecom.pptx` |
+| `*.ipynb` | 8 выполненных с чистого ядра ноутбуков (`Shanghai_Telecom_EDA`, `Data_Preparation`, `Session_Duration`, `Next_Tower`, `Tower_Load`, `Clustering_dev`, `Anomalies_dev`, `Downtime`) |
 
 ---
 
@@ -202,13 +203,12 @@
 
 ### P1 (задача перед защитой)
 1. **Синхронизация слайдов 3 и 6 презентации `reports/downtime/Shanghai_Telecom.pdf`:** обновить числа частей 2 и 4 по готовой таблице [reports/FINAL_METRICS.md](FINAL_METRICS.md) (техническая часть и все артефакты/манифесты уже полностью обновлены).
-2. **Зависимости в окружении по умолчанию:** системный `Python 3.12` на текущей машине не содержит `polars`, `numba`, `python-calamine`; для запуска используется окружение `C:\Users\demya\anaconda3\python.exe` (Python 3.13.5) либо чистое виртуальное окружение с `pip install -r requirements.txt`.
+2. **Зависимости и воспроизводимость:** проверена чистая установка в изолированном виртуальном окружении (`pip install -r requirements.txt`, `pip check`: 0 конфликтов, `pytest`: **72/72 passed**), создан `requirements-lock.txt` (67 пакетов).
 
-### P2 (желательные улучшения)
-1. **Фильтрация сбоя покрытия и правого края в части 2 (`src/next_tower.py`):** при желании унифицировать с частями 1/3/4/5 можно добавить опциональный фильтр `~touches_suspected_gap` и отчётный срез `test_excl_right_edge`.
-2. **Многомерный класс 4 аномалий (часть 4b):** ни правило, ни Isolation Forest не находят «тонкие» многомерные комбинации; в дальнейшей работе стоит оценить GMM / автоэнкодер или калибровку на размеченных инцидентах.
-3. **Пики нагрузки `> P95` (часть 3) и регрессия остатка простоев (часть 5):** на экстремальных всплесках нагрузки полезен квантильный прогноз (`P90/P95`), а для длительности простоев — квантильные/survival-интервалы вместо точечной MAE.
-4. **Перепрогон `Clustering_dev.ipynb` и `Anomalies_dev.ipynb`:** перевыполнить ячейки ноутбуков части 4 для визуальной синхронизации с исправленными `src/clustering.py` и `src/anomalies.py`.
+### P2 (желательные улучшения — статус после строгого аудита AUD-01–AUD-17)
+1. **Часть 2 (`src/next_tower.py`):** добавлено сохранение `catboost_ranker.cbm` (`save_load_max_abs_diff = 0.0`), каталог станций ограничен `train`, добавлен диагностический срез `excl_gap_edge` и создан ноутбук `Next_Tower.ipynb`.
+2. **Части 4a и 4b (`src/clustering.py`, `src/anomalies.py`):** переработаны синтетика v2 (5 классов, `gap ≤ 48 ч`, нециркулярная, 5 seed), непрерывный ECDF-скор для `rule`, добавлены holdout-метрики кластеризации (`val Silhouette = 0,2870`) и причинный статус `no_sessions_in_window`; перевыполнены `Clustering_dev.ipynb` и `Anomalies_dev.ipynb`.
+3. **Пики нагрузки `> P95` (часть 3) и алерты/остаток простоев (часть 5):** количественно исследованы в `reports/load/regime_analysis.csv`, `reports/downtime/budget_analysis.csv` и `reports/downtime/regression_error_buckets.csv` (подробнее см. [FINAL_STRICT_AUDIT.md](FINAL_STRICT_AUDIT.md)).
 
 ---
 
@@ -221,16 +221,13 @@ pip install -r requirements.txt
 # 2. Однократная подготовка общих данных (если data/sessions.parquet отсутствует)
 python -m src.prepare_data --config configs/default.yaml
 
-# 3. Полный набор автотестов (61 тест)
+# 3. Полный набор автотестов (72 теста)
 pytest -v tests/
 
-# 4. Сквозной smoke-тест всех 5 частей (~3 мин, изолировано в results_smoke/)
-python -m src.pipeline --config configs/load_smoke.yaml --sessions data/sample_sessions.parquet --out-dir results_smoke
+# 4. Сквозной smoke-тест всех 5 частей (~3 мин, изолировано в results_smoke_final/)
+python -m src.pipeline --config configs/load_smoke.yaml --sessions data/sample_sessions.parquet --out-dir results_smoke_final
 
-# 5. Обновление полного прогона части 2 (рекомендуется на машине с >= 8 ГБ RAM, ~55-80 мин CPU)
-python -m src.next_tower --config configs/default.yaml
-
-# 6. Полный прогон всех 5 частей последовательно (сводка в корневой metrics.csv)
+# 5. Полный прогон всех 5 частей последовательно (сводка в корневой metrics.csv)
 python -m src.pipeline --config configs/default.yaml
 ```
 
@@ -238,10 +235,9 @@ python -m src.pipeline --config configs/default.yaml
 
 ## 11. Итоговое заключение
 
-**Вердикт: `READY WITH LIMITATIONS` (кодовая база, пайплайн, тесты и все полные метрики — `READY`; единственное ограничение — правка цифр на слайдах 3 и 6 PDF-презентации)**
+> **Актуальный итоговый вердикт после устранения замечаний строгого аудита AUD-01–AUD-17 см. в [reports/FINAL_STRICT_AUDIT.md](FINAL_STRICT_AUDIT.md).**
 
-Проект полностью интегрирован и воспроизведён в ветке `integration/final`:
-- Все пять частей ТЗ работают поверх единой подготовленной базы `data/` и единой конфигурации `configs/default.yaml`.
-- Все 61 автотест (`pytest -v tests/`), включая SHA-256 проверку `19/19` артефактов части 1 и `7/7` файлов `data/`, а также сквозной smoke-тест всех 6 модулей успешно пройдены.
-- Выполнены последовательные полные перепрогоны частей **2 (`next_tower`, 50 мин 34 с)**, **3 (`load`, 6 мин 07 с, diff `0.00e+00`)**, **4a (`clustering`, 6,39 с)**, **4b (`anomalies`, ~34 с)** и **5 (`downtime`, 1 мин 12 с, diff `7,45e-08`)** на полном датасете (6,95 млн сессий) без единого изменения эталонных артефактов части 1.
-- Единая сводная таблица для финальной защиты подготовлена в [reports/FINAL_METRICS.md](FINAL_METRICS.md). Для полной готовности презентации остаётся перенести обновлённые числа частей 2 и 4 на слайды 3 и 6 файла `reports/downtime/Shanghai_Telecom.pdf`.
+Проект полностью интегрирован, верифицирован и воспроизведён в ветке `integration/final`:
+- Все пять частей ТЗ работают поверх единой подготовленной базы `data/` и единой наследуемой конфигурации `configs/default.yaml` / `configs/load_smoke.yaml`.
+- Все **72 автотеста** (`pytest -v tests/`) проходят как в основном окружении, так и в чистом `venv` (`pip check` — 0 конфликтов); эталонные артефакты части 1 (`19/19`) и `data/` (`7/7`) неизменны по SHA-256; сквозной smoke-тест всех 6 модулей завершается с `exit code 0`.
+- Все актуальные цифры для 15-слайдовой командной презентации `Jazz_Team_Telecom.pptx` сведены в [reports/PRESENTATION_UPDATES.md](PRESENTATION_UPDATES.md).

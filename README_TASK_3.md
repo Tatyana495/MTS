@@ -1,6 +1,6 @@
 # Участник 3 · Оценка и прогноз нагрузки
 
-Модуль для [Tatyana495/MTS](https://github.com/Tatyana495/MTS). Работает независимо от обучения моделей длительности. Результаты эксперимента приведены в [reports/load/RESULTS.md](reports/load/RESULTS.md). В корне есть демонстрационный ноутбук Tower_Load.ipynb.
+Модуль для [Tatyana495/MTS](https://github.com/Tatyana495/MTS). Работает независимо от обучения моделей длительности. Результаты эксперимента приведены в [reports/load/RESULTS.md](reports/load/RESULTS.md), дополнительный анализ по 5 режимам нагрузки (нулевая / низкая / средняя / высокая ≤ P95 / экстремальная > P95) — в [reports/load/regime_analysis.csv](reports/load/regime_analysis.csv) и [reports/load/regime_comparison.png](reports/load/regime_comparison.png). В корне есть демонстрационный ноутбук Tower_Load.ipynb.
 
 ## Работа в VS Code
 
