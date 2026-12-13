@@ -124,8 +124,17 @@ clustering:
 anomalies:
   max_gap_hours: 48
   transition_alpha: 1.0
-  iso_contamination: 0.01
-  synthetic_levels: [3, 5, 10]
-  synthetic_seed: 42
-  top_n_review: 50
 
+  october_split: validation
+  alert_budget: 0.01   
+  features: 
+    - is_moved
+    - transition_rarity
+    - hour_rarity
+    - dist_km
+    - gap_sec
+  reason_quantiles:
+    far_jump: 0.99
+    long_gap: 0.99
+    rare_transition: 0.01
+    unusual_hour: 0.01

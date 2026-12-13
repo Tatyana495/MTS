@@ -1,14 +1,14 @@
 {
-  "generated_at": "2026-12-07T20:58:18.121317+00:00",
+  "generated_at": "2026-12-13T05:15:29.380947+00:00",
   "config_path": "configs/default.yaml",
-  "config_sha256": "d40106d4ed7821a24aec5dea8f6affc1f5411426374ca6e4b322462511bd8164",
+  "config_sha256": "b3f9c8a6f7db0ae7af78ed8110c6c966dce32f88cabd21b6779d59bd2aa35b7c",
   "code_sha256": "98c0d15c8c7fbd8f6c19742070b4b54ddf9c6e6ac474f1f2e57c557ce1808002",
   "environment": {
-    "python": "3.10.12",
-    "platform": "Linux-5.15.0-204-generic-x86_64-with-glibc2.35",
+    "python": "3.12.7",
+    "platform": "Windows-11-10.0.26300-SP0",
     "polars": "1.44.2",
-    "numpy": "2.2.6",
-    "cpu_count": 2
+    "numpy": "2.5.5",
+    "cpu_count": 16
   },
   "artifacts": {
     "sessions.parquet": {
@@ -36,8 +36,8 @@
       "sha256": "05f87ee47eb5b8a5b03cc7fe7c794a54a501f641e5fdcbb8df0ba072e4dd1bee"
     },
     "data_quality.json": {
-      "size_bytes": 4402,
-      "sha256": "d824f7f08f9be1a37854d1e29c26d1d268cafacef53cb6783040b2a71c5958d5"
+      "size_bytes": 4536,
+      "sha256": "e02485d770ceda5addb07c5a27a699fb0ea0cac094f65cf32d93cc231d6d9e79"
     }
   }
 }
