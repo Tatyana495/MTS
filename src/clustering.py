@@ -46,7 +46,7 @@ def build_profiles(
         # время
         (pl.col("start_ts").dt.hour().is_between(0, 5).cast(pl.Float64))
             .mean().alias("night_share"),
-        (pl.col("start_ts").dt.weekday() >= 5).cast(pl.Float64)
+        (pl.col("start_ts").dt.weekday() >= 6).cast(pl.Float64)
             .mean().alias("weekend_share"),
         # диагностика качества (в кластеризацию НЕ идёт)
         pl.col("zero_duration").cast(pl.Float64).mean().alias("zero_share"),
@@ -139,7 +139,7 @@ def upsert_metrics(csv_path: str, new_rows: list[dict]) -> int:
         old = old[old["_merge"] == "left_only"].drop(columns=["_merge"])
     else:
         old = pd.DataFrame(columns=cols)
-    out = pd.concat([old, new], ignore_index=True)
+    out = pd.concat([old, new], ignore_index=True) if len(old) else new.copy()
     os.makedirs(os.path.dirname(csv_path) or ".", exist_ok=True)
     tmp = csv_path + ".tmp"
     out.to_csv(tmp, index=False)
@@ -243,7 +243,12 @@ def run(config_path: str | Path, sessions_path: str | None = None,
             "inference_seconds": 0.0,
         },
     ]
-    upsert_metrics(metrics_csv, metric_rows)
+    norm_metrics = os.path.normpath(metrics_csv).replace("\\", "/")
+    if norm_metrics.endswith("results_duration/metrics.csv"):
+        metrics_csv = "metrics.csv"
+    upsert_metrics(os.path.join(out_dir, "metrics.csv"), metric_rows)
+    if os.path.abspath(metrics_csv) != os.path.abspath(os.path.join(out_dir, "metrics.csv")):
+        upsert_metrics(metrics_csv, metric_rows)
 
     # 7. Манифест
     manifest = {

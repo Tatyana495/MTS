@@ -1,0 +1,23 @@
+{
+  "module": "anomalies",
+  "primary_detector": "baseline_rule",
+  "n_transitions": 5091840,
+  "threshold_october_q99": 0.6514550313619633,
+  "alert_rate_rule_val": 0.029629093302616424,
+  "alert_rate_if_val": 0.010000987329274314,
+  "alert_rate_rule_test": 0.03580872464282814,
+  "alert_rate_if_test": 0.009467686941392018,
+  "n_both_test": 5727,
+  "features_if": [
+    "is_moved",
+    "transition_rarity",
+    "hour_rarity",
+    "dist_km",
+    "gap_sec"
+  ],
+  "n_estimators": 50,
+  "artifacts": [
+    "results_anomalies\\anomalies.parquet",
+    "results_anomalies\\isolation_forest.pkl"
+  ]
+}

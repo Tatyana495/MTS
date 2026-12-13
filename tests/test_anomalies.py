@@ -59,7 +59,7 @@ def test_build_transitions_filters():
 # 2. ТЕСТЫ ДЛЯ ПРИЗНАКОВ (ПРИЧИННОСТЬ)
 # =========================================================
 def test_add_transition_features_causality():
-    """Проверка, что transition_rarity и hour_rarity считаются без заглядывания в будущее."""
+    """Проверка, что transition_rarity и hour_rarity строго причинны (не зависят от будущих переходов)."""
     now = datetime(2014, 10, 1, 10, 0)
     data = {
         "user_id": ["u1"] * 3,
@@ -72,28 +72,39 @@ def test_add_transition_features_causality():
         "gap_sec": [0, 3600, 3600],
     }
     df = pl.DataFrame(data)
-    
-    t = a.add_transition_features(df)
-    
-    # user_total = 3
-    # s1 (час 10): hour_cnt = 1 (первое) + 1 = 2 -> 2/4 = 0.5
-    # s2 (час 10): hour_cnt = 2 (второе) + 1 = 3 -> 3/4 = 0.75
-    # s3 (час 11): hour_cnt = 1 (первое) + 1 = 2 -> 2/4 = 0.5
-    
-    # Проверка s1
+    t = a.add_transition_features(df, alpha=1.0)
+
+    # Строго причинный знаменатель user_cnt_cum (без будущего user_total):
+    # s1 (user_cnt=1, pair_cnt=1, hour_cnt=1): 1/(1+1)=0.5, 1/(1+1)=0.5
+    # s2 (user_cnt=2, pair_cnt=1, hour_cnt=2): 1/(2+1)=1/3, 2/(2+1)=2/3
+    # s3 (user_cnt=3, pair_cnt=1, hour_cnt=1): 1/(3+1)=0.25, 1/(3+1)=0.25
     row0 = t.filter(pl.col("session_id") == "s1").row(0, named=True)
-    assert row0["transition_rarity"] == pytest.approx(0.5)  # pair_cnt = 1 + 1 = 2 -> 2/4 = 0.5
-    assert row0["hour_rarity"] == pytest.approx(0.5)       # hour_cnt = 1 + 1 = 2 -> 2/4 = 0.5
-    
-    # Проверка s2
+    assert row0["transition_rarity"] == pytest.approx(1.0 / 2.0)
+    assert row0["hour_rarity"] == pytest.approx(1.0 / 2.0)
+
     row1 = t.filter(pl.col("session_id") == "s2").row(0, named=True)
-    assert row1["transition_rarity"] == pytest.approx(0.5)  # pair_cnt = 1 + 1 = 2 -> 2/4 = 0.5
-    assert row1["hour_rarity"] == pytest.approx(0.75)      # hour_cnt = 2 + 1 = 3 -> 3/4 = 0.75
-    
-    # Проверка s3
+    assert row1["transition_rarity"] == pytest.approx(1.0 / 3.0)
+    assert row1["hour_rarity"] == pytest.approx(2.0 / 3.0)
+
     row2 = t.filter(pl.col("session_id") == "s3").row(0, named=True)
-    assert row2["transition_rarity"] == pytest.approx(0.5)  # pair_cnt = 1 + 1 = 2 -> 2/4 = 0.5
-    assert row2["hour_rarity"] == pytest.approx(0.5)       # hour_cnt = 1 + 1 = 2 -> 2/4 = 0.5
+    assert row2["transition_rarity"] == pytest.approx(1.0 / 4.0)
+    assert row2["hour_rarity"] == pytest.approx(1.0 / 4.0)
+
+    # Мутационный тест причинности: добавление будущих переходов не меняет прошлые значения!
+    future = pl.DataFrame({
+        "user_id": ["u1"] * 5,
+        "session_id": [f"f{i}" for i in range(5)],
+        "start_ts": [now + timedelta(days=10 + i) for i in range(5)],
+        "prev_tower_id": ["t3"] * 5,
+        "tower_id": ["t9"] * 5,
+        "dist_km": [5.0] * 5,
+        "gap_sec": [1200] * 5,
+    })
+    t_ext = a.add_transition_features(pl.concat([df, future]), alpha=1.0).filter(
+        pl.col("session_id").is_in(["s1", "s2", "s3"])
+    )
+    assert t_ext["transition_rarity"].to_list() == pytest.approx(t["transition_rarity"].to_list())
+    assert t_ext["hour_rarity"].to_list() == pytest.approx(t["hour_rarity"].to_list())
         
 # =========================================================
 # 3. ТЕСТЫ ДЛЯ BASELINE
@@ -267,22 +278,16 @@ def test_add_transition_features_correctness():
     is_moved_actual = t_valid["is_moved"].to_list()
     assert is_moved_actual == is_moved_expected
     
-    # --- Проверка transition_rarity ---
-    # user_total = 5, alpha=1.
-    # Все пары (prev_tower, tower) уникальны. cum_count для них = 1.
-    # pair_cnt_cum = 1 + 1 = 2.
-    # transition_rarity = 2 / (5 + 1) = 2/6 = 1/3 ≈ 0.3333
-    tr_expected = [1.0 / 3.0] * 4
+    # --- Проверка transition_rarity (строго причинно: pair_cnt_cum / (user_cnt_cum + alpha)) ---
+    # s2..s5 имеют user_cnt_cum = 2, 3, 4, 5 и уникальные пары (pair_cnt_cum = 1), alpha = 1.0:
+    tr_expected = [1.0 / 3.0, 1.0 / 4.0, 1.0 / 5.0, 1.0 / 6.0]
     tr_actual = t_valid["transition_rarity"].to_list()
     for exp, act in zip(tr_expected, tr_actual):
         assert act == pytest.approx(exp)
         
-    # --- Проверка hour_rarity ---
-    # s1->s2: час 10, cum_count=1 (первый раз), hour_cnt_cum=2 -> 2/6 = 1/3
-    # s2->s3: час 12, cum_count=1, hour_cnt_cum=2 -> 2/6 = 1/3
-    # s3->s4: час 14, cum_count=1, hour_cnt_cum=2 -> 2/6 = 1/3
-    # s4->s5: час 15, cum_count=1, hour_cnt_cum=2 -> 2/6 = 1/3
-    hr_expected = [1.0 / 3.0] * 4
+    # --- Проверка hour_rarity (строго причинно: hour_cnt_cum / (user_cnt_cum + alpha)) ---
+    # s2 (час 12), s3 (час 14), s4 (час 15), s5 (час 16) — все уникальные часы (hour_cnt_cum = 1):
+    hr_expected = [1.0 / 3.0, 1.0 / 4.0, 1.0 / 5.0, 1.0 / 6.0]
     hr_actual = t_valid["hour_rarity"].to_list()
     for exp, act in zip(hr_expected, hr_actual):
         assert act == pytest.approx(exp)

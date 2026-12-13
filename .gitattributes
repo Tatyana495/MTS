@@ -1,0 +1,4 @@
+# Preserve exact line endings for hash-verified manifest artifacts across platforms
+results_duration/*.csv text eol=lf
+results_duration/*.json text eol=crlf
+data/data_quality.json text eol=crlf

@@ -1,0 +1,3 @@
+task,split,scenario,model,metric,value,n_evaluable,n_total,seed,train_seconds,inference_seconds
+clustering,train,all,kmeans,silhouette,0.2718823378830891,17769,17769,42,6.37,0.0
+clustering,train,all,kmeans,davies_bouldin,1.255122937607872,17769,17769,42,6.37,0.0

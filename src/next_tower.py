@@ -112,7 +112,15 @@ def resolve_cfg(cfg):
     paths = dict(PATH_DEFAULTS)
     paths.update(cfg.get("paths") or {})
     split = dict(SPLIT_DEFAULTS)
-    split.update(cfg.get("splits") or cfg.get("split") or {})  # в yaml секция 'splits'
+    raw_split = cfg.get("splits") or cfg.get("split") or {}  # в yaml секция 'splits'
+    split.update(raw_split)
+    # Совместимость с именованием ключей в configs/default.yaml (val_start/test_start/end)
+    if "train_end" not in raw_split and "val_start" in raw_split:
+        split["train_end"] = raw_split["val_start"]
+    if "val_end" not in raw_split and "test_start" in raw_split:
+        split["val_end"] = raw_split["test_start"]
+    if "test_end" not in raw_split and "end" in raw_split:
+        split["test_end"] = raw_split["end"]
     # val_select_start может жить как в next_tower, так и в splits — берём с приоритетом
     ntc["val_select_start"] = split.get("val_select_start", ntc["val_select_start"])
     return ntc, paths, split
@@ -185,7 +193,7 @@ def build_train_globals(train_df, towers_df, ntc):
     # Переходы считаются только между соседними сессиями пользователя, у обеих
     # известны координаты: переход через неизвестную точку не склеивается.
     full = train_df.sort_values(["user_id", "start_ts", "session_id"], kind="mergesort")
-    prev_t = full.groupby("user_id", sort=False)["tower_id"].shift(1)
+    prev_t = full.groupby("user_id", sort=False, observed=True)["tower_id"].shift(1)
     mask = full["tower_id"].notna() & prev_t.notna()
     markov = defaultdict(Counter)
     if mask.any():
@@ -317,13 +325,14 @@ def collect_candidates(cur, state, G, ntc, slot, target_hint=None):
 
     for t in state.recent:
         add(t)
-    if target_hint is not None:
-        add(target_hint)
     cap = int(ntc["max_candidates"])
     if len(cand) > cap:
-        if target_hint is not None and target_hint in cand and cand.index(target_hint) >= cap:
-            return None  # train-группа пропускается (цель не влезла в лимит)
         cand = cand[:cap]
+    if target_hint is not None and target_hint not in cand:
+        if cap > 0 and len(cand) >= cap:
+            cand[-1] = target_hint
+        else:
+            cand.append(target_hint)
     return cand
 
 
@@ -641,7 +650,8 @@ def run(config_path="configs/default.yaml", sessions_path=None, out_dir=None,
     train_stats = {}
     if ntc["ranker"].get("enabled", True) and not skip_ranker:
         if _HAVE_CATBOOST:
-            ranker_model, train_stats, train_seconds = train_ranker(df, G, ntc, train_start, train_end)
+            train_only_df = df[df["start_ts"] < train_end]
+            ranker_model, train_stats, train_seconds = train_ranker(train_only_df, G, ntc, train_start, train_end)
         else:
             print("[next_tower] catboost недоступен — остаются только baseline-модели")
 
@@ -740,6 +750,10 @@ def run(config_path="configs/default.yaml", sessions_path=None, out_dir=None,
     metrics_path = os.path.join(out_dir, "next_tower_metrics.csv")
     pd.DataFrame(metric_rows, columns=METRIC_COLS).sort_values(
         ["split", "model", "scenario", "metric"]).to_csv(metrics_path, index=False)
+    # Не перезаписываем results_duration/metrics.csv (защищён SHA-256 манифестом части 1)
+    norm_metrics = os.path.normpath(metrics_csv).replace("\\", "/") if metrics_csv else ""
+    if norm_metrics.endswith("results_duration/metrics.csv"):
+        metrics_csv = "metrics.csv"
     n_after = upsert_metrics(metrics_csv, metric_rows) if metric_rows and metrics_csv else 0
 
     manifest = {

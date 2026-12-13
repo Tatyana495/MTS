@@ -1,0 +1,33 @@
+{
+  "module": "clustering",
+  "created_at": "2026-12-13T19:37:00.999603",
+  "sessions_path": "data/sessions.parquet",
+  "n_users_total": 7015,
+  "n_clustered": 5043,
+  "n_excluded": 1972,
+  "best_k": 4,
+  "silhouette": 0.2719,
+  "davies_bouldin": 1.2551,
+  "features": [
+    "n_sessions",
+    "active_days",
+    "n_towers",
+    "med_duration",
+    "p90_duration",
+    "long_session_share",
+    "night_share",
+    "weekend_share",
+    "sessions_per_day"
+  ],
+  "skewed": [
+    "n_sessions",
+    "n_towers",
+    "p90_duration",
+    "med_duration"
+  ],
+  "seed": 42,
+  "elapsed_seconds": 6.39,
+  "artifacts": [
+    "results_clustering\\clusters.parquet"
+  ]
+}

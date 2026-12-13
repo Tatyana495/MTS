@@ -29,13 +29,8 @@ def build_transitions(sessions: pl.DataFrame, max_gap_hours: float = 48.0) -> pl
     # 1. Исключить prehistory (до июня)
     s = s.filter(pl.col("split") != "prehistory")
 
-    # 2. Исключить сбой покрытия (11-12 окт)
-    s = s.filter(~pl.col("touches_suspected_gap"))
-
-    # 3. Исключить правое усечение (30.11 21:00-23:59)
-    s = s.filter(~pl.col("in_right_truncated_edge"))
-
-    # 4. shift(1).over(user_id) — предыдущая сессия
+    # 2. shift(1).over(user_id) — предыдущая сессия ДО исключения сбоев покрытия,
+    # чтобы переходы не склеивались через пропуск журнала (11-12 окт)
     s = s.with_columns([
         pl.col("session_id").shift(1).over("user_id").alias("prev_session_id"),
         pl.col("start_ts").shift(1).over("user_id").alias("prev_start_ts"),
@@ -44,11 +39,17 @@ def build_transitions(sessions: pl.DataFrame, max_gap_hours: float = 48.0) -> pl
         pl.col("lat").shift(1).over("user_id").alias("prev_lat"),
         pl.col("lon").shift(1).over("user_id").alias("prev_lon"),
         pl.col("split").shift(1).over("user_id").alias("prev_split"),
+        pl.col("touches_suspected_gap").shift(1).over("user_id").alias("prev_touches_gap"),
+        pl.col("in_right_truncated_edge").shift(1).over("user_id").alias("prev_in_right_edge"),
     ])
 
-    # 5. Фильтр: только валидные переходы
+    # 3. Фильтр: только валидные переходы (без сбоя покрытия и правого усечения с обеих сторон)
     t = s.filter(
         pl.col("prev_session_id").is_not_null()
+        & (~pl.col("touches_suspected_gap"))
+        & (~pl.col("prev_touches_gap").fill_null(False))
+        & (~pl.col("in_right_truncated_edge"))
+        & (~pl.col("prev_in_right_edge").fill_null(False))
         & pl.col("tower_id").is_not_null()
         & pl.col("prev_tower_id").is_not_null()
         & (pl.col("start_ts") > pl.col("prev_end_ts"))
@@ -91,23 +92,19 @@ def add_transition_features(transitions: pl.DataFrame, alpha: float = 1.0) -> pl
         (pl.col("dist_km") > 1.0).cast(pl.Int8).alias("is_moved")
     )
 
-    # 2. transition_rarity (cum_count — только прошлые переходы, без утечки)
-    t = t.with_columns(
-        (pl.col("tower_id").cum_count().over(["user_id", "prev_tower_id", "tower_id"]) + 1)
-        .alias("pair_cnt_cum")
-    )
-    user_total = t.group_by("user_id").agg(pl.len().alias("user_total"))
-    t = t.join(user_total, on="user_id", how="left").with_columns(
-        (pl.col("pair_cnt_cum") / (pl.col("user_total") + alpha)).alias("transition_rarity")
+    # 2. transition_rarity — строго причинно (только прошлые и текущий переход, без будущего user_total!)
+    t = t.with_columns([
+        pl.col("tower_id").cum_count().over("user_id").alias("user_cnt_cum"),
+        pl.col("tower_id").cum_count().over(["user_id", "prev_tower_id", "tower_id"]).alias("pair_cnt_cum"),
+    ]).with_columns(
+        (pl.col("pair_cnt_cum") / (pl.col("user_cnt_cum") + alpha)).alias("transition_rarity")
     )
 
-    # 3. hour_rarity (cum_count — только прошлые, без утечки)
-    t = t.with_columns(pl.col("start_ts").dt.hour().alias("hour"))
-    t = t.with_columns(
-        (pl.col("hour").cum_count().over(["user_id", "hour"]) + 1).alias("hour_cnt_cum")
-    )
-    t = t.with_columns(
-        (pl.col("hour_cnt_cum") / (pl.col("user_total") + alpha)).alias("hour_rarity")
+    # 3. hour_rarity — строго причинно (накопленный знаменатель user_cnt_cum без будущего)
+    t = t.with_columns(pl.col("start_ts").dt.hour().alias("hour")).with_columns(
+        pl.col("hour").cum_count().over(["user_id", "hour"]).alias("hour_cnt_cum")
+    ).with_columns(
+        (pl.col("hour_cnt_cum") / (pl.col("user_cnt_cum") + alpha)).alias("hour_rarity")
     )
 
     # 4. speed_kmh — эвристика (оставляем для анализа и reason_code, но в модель не включаем)
@@ -393,15 +390,19 @@ def run(
         ])
 
         X_syn = syn.select(features).to_numpy()
-        pred_if = (-iso_model.score_samples(X_syn)) > threshold
+        score_if = -iso_model.score_samples(X_syn)
+        pred_if = score_if > threshold
 
         syn = baseline_rule_anomaly(syn, thresholds=baseline_thr)
-        pred_rule = syn["is_alert_rule"].to_numpy()      
-        for model_name, pred in (("rule", pred_rule), ("isolation_forest", pred_if)):
+        pred_rule = syn["is_alert_rule"].to_numpy()
+        for model_name, pred, score in (
+            ("rule", pred_rule, pred_rule.astype(float)),
+            ("isolation_forest", pred_if, score_if),
+        ):
             for metric_name, value in (
                 ("precision", precision_score(y, pred, zero_division=0)),
                 ("recall", recall_score(y, pred, zero_division=0)),
-                ("AP", average_precision_score(y, pred)),
+                ("AP", average_precision_score(y, score)),
             ):
                 syn_rows.append(dict(
                     task="anomalies", split=split_name, scenario="synthetic",
@@ -449,15 +450,28 @@ def run(
         seed=seed, train_seconds=train_sec, inference_seconds=0.0,
     ))
 
-    # --- metrics.csv ---
+    # --- metrics.csv (атомарно; не перезаписываем results_duration/metrics.csv) ---
     all_rows = pd.DataFrame(syn_rows + observed_rows)
-    metrics_path = cfg["paths"].get("metrics_csv", "results_duration/metrics.csv")
-    if os.path.exists(metrics_path):
-        old = pd.read_csv(metrics_path)
-        old = old[old["task"] != "anomalies"]
-        pd.concat([old, all_rows], ignore_index=True).to_csv(metrics_path, index=False)
-    else:
-        all_rows.to_csv(metrics_path, index=False)
+    local_metrics_path = os.path.join(out_dir, "metrics.csv")
+    tmp_local = local_metrics_path + ".tmp"
+    all_rows.to_csv(tmp_local, index=False)
+    os.replace(tmp_local, local_metrics_path)
+
+    metrics_path = cfg["paths"].get("metrics_csv", "metrics.csv")
+    norm_metrics = os.path.normpath(metrics_path).replace("\\", "/")
+    if norm_metrics.endswith("results_duration/metrics.csv"):
+        metrics_path = "metrics.csv"
+    if os.path.abspath(metrics_path) != os.path.abspath(local_metrics_path):
+        os.makedirs(os.path.dirname(metrics_path) or ".", exist_ok=True)
+        if os.path.exists(metrics_path):
+            old = pd.read_csv(metrics_path)
+            old = old[old["task"] != "anomalies"]
+            merged = pd.concat([old, all_rows], ignore_index=True)
+        else:
+            merged = all_rows
+        tmp_shared = metrics_path + ".tmp"
+        merged.to_csv(tmp_shared, index=False)
+        os.replace(tmp_shared, metrics_path)
 
     # --- manifest ---
     val_ = transitions.filter(pl.col("split") == october_split)
