@@ -397,5 +397,7 @@ anomalies,validation,observed,isolation_forest,alert_rate,0.0100011052398896,760
 anomalies,test,observed,rule,alert_rate,0.0271972315481278,726471,726471,42,55.84332656860352,0.0
 anomalies,test,observed,isolation_forest,alert_rate,0.0141753765807582,726471,726471,42,55.84332656860352,0.0
 anomalies,validation,observed,isolation_forest,threshold,0.6856014256100382,760016,5092231,42,55.84332656860352,0.0
-clustering,train,all,kmeans,silhouette,0.2796026721737367,17769,17769,42,6.28,0.0
-clustering,train,all,kmeans,davies_bouldin,1.2477318046552086,17769,17769,42,6.28,0.0
+clustering,train,all,kmeans,silhouette,0.2796323750644022,17769,17769,42,6.39,0.0
+clustering,train,all,kmeans,davies_bouldin,1.247641164963283,17769,17769,42,6.39,0.0
+clustering,validation,all,kmeans,silhouette,0.2973534076758171,5043,7015,42,6.39,0.0
+clustering,validation,all,kmeans,davies_bouldin,1.1629607606080858,5043,7015,42,6.39,0.0

@@ -108,10 +108,8 @@ next_tower:
 clustering:
   window_days: 28
   min_sessions: 4
-  min_towers: 1
   best_k: 4
   kmeans_n_init: 50
-  scaler: robust
   seed: 42
   
   features: [n_sessions, active_days, n_towers, med_duration, p90_duration, long_session_share, night_share, weekend_share, sessions_per_day]

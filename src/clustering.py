@@ -172,6 +172,7 @@ def run(config_path: str | Path, sessions_path: str | None = None,
     # 1. Данные
     s = pl.read_parquet(sessions_path)
     as_of = dt.datetime.fromisoformat(cc["as_of_ts"]).replace(tzinfo=ZoneInfo(tz))
+
     # 2. Train-профили и матрица
     train_profiles = load_train_profiles(
         s, cc["train_snapshots"], tz, window_days, min_sessions, features
@@ -197,27 +198,48 @@ def run(config_path: str | Path, sessions_path: str | None = None,
     p_valid = p_all.filter(valid_mask).drop_nulls(subset=features)
     p_invalid = p_all.filter(~valid_mask)
 
+    # 4a. Валидные (кластеризованы) + метрики на октябре
     if p_valid.height > 0:
         X_valid, _, _ = prepare_matrix(p_valid, features, skewed,
                                        scaler=scaler_train)
         labels = km_final.predict(X_valid)
-        out_valid = p_valid.with_columns(pl.Series("cluster_id", labels))
-    else:
-        out_valid = p_valid.with_columns(pl.lit(None).cast(pl.Int32).alias("cluster_id"))
+        out_valid = p_valid.with_columns([
+            pl.Series("cluster_id", labels),
+            pl.lit(None).cast(pl.String).alias("exclusion_reason"),
+        ]).select(["user_id", "cluster_id", "exclusion_reason"] + diag_features)
 
-    out_invalid = p_invalid.with_columns(
-        pl.lit(-1).cast(pl.Int32).alias("cluster_id")
+        # ← НОВОЕ: метрики на итоговой кластеризации (октябрь, holdout)
+        sil_valid = silhouette_score(X_valid, labels)
+        db_valid = davies_bouldin_score(X_valid, labels)
+        print(f"[clustering] valid (October): silhouette={sil_valid:.4f}, DB={db_valid:.4f}")
+    else:
+        sil_valid, db_valid = None, None
+        out_valid = p_valid.with_columns([
+            pl.lit(None).cast(pl.Int32).alias("cluster_id"),
+            pl.lit(None).cast(pl.String).alias("exclusion_reason"),
+        ]).select(["user_id", "cluster_id", "exclusion_reason"] + diag_features)
+
+    # 4b. Недостаточная история (-1)
+    out_invalid = p_invalid.with_columns([
+        pl.lit(-1).cast(pl.Int32).alias("cluster_id"),
+        pl.lit("insufficient_history").alias("exclusion_reason"),
+    ]).select(["user_id", "cluster_id", "exclusion_reason"] + diag_features)
+
+    # 4c. Неактивные (нет сессий) — -1 + нули
+    all_users = s.select("user_id").unique()
+    inactive_users = (
+        all_users
+        .join(p_all.select("user_id"), on="user_id", how="anti")
+        .with_columns([
+            pl.lit(-1).cast(pl.Int32).alias("cluster_id"),
+            pl.lit("no_sessions_in_window").alias("exclusion_reason"),
+        ] + [pl.lit(0.0).alias(c) for c in diag_features])
     )
 
+    # 4d. Объединяем
     out = (
-        pl.concat([out_valid, out_invalid])
-        .with_columns(
-            pl.lit(as_of).alias("as_of_ts"),
-            pl.when(pl.col("cluster_id") == -1)
-              .then(pl.lit("insufficient_history"))
-              .otherwise(None)
-              .alias("exclusion_reason"),
-        )
+        pl.concat([out_valid, out_invalid, inactive_users])
+        .with_columns(pl.lit(as_of).alias("as_of_ts"))
         .select(["user_id", "as_of_ts", "cluster_id", "exclusion_reason"] + diag_features)
     )
 
@@ -226,8 +248,9 @@ def run(config_path: str | Path, sessions_path: str | None = None,
     out.write_parquet(out_path)
     print(f"[clustering] saved: {out_path} ({out.height} users)")
 
-    # 6. Метрики в общий CSV (только финальная модель)
+    # 6. Метрики в общий CSV (train + validation)
     metric_rows = [
+        # train
         {
             "task": "clustering", "split": "train", "scenario": "all",
             "model": "kmeans", "metric": "silhouette", "value": float(sil),
@@ -243,6 +266,26 @@ def run(config_path: str | Path, sessions_path: str | None = None,
             "inference_seconds": 0.0,
         },
     ]
+
+    # ← НОВОЕ: validation (октябрь, holdout)
+    if sil_valid is not None:
+        metric_rows.extend([
+            {
+                "task": "clustering", "split": "validation", "scenario": "all",
+                "model": "kmeans", "metric": "silhouette", "value": float(sil_valid),
+                "n_evaluable": p_valid.height, "n_total": p_all.height,
+                "seed": seed, "train_seconds": round(time.time() - t0, 2),
+                "inference_seconds": 0.0,
+            },
+            {
+                "task": "clustering", "split": "validation", "scenario": "all",
+                "model": "kmeans", "metric": "davies_bouldin", "value": float(db_valid),
+                "n_evaluable": p_valid.height, "n_total": p_all.height,
+                "seed": seed, "train_seconds": round(time.time() - t0, 2),
+                "inference_seconds": 0.0,
+            },
+        ])
+
     upsert_metrics(metrics_csv, metric_rows)
 
     # 7. Манифест
@@ -256,6 +299,11 @@ def run(config_path: str | Path, sessions_path: str | None = None,
         "best_k": best_k,
         "silhouette": round(float(sil), 4),
         "davies_bouldin": round(float(db), 4),
+        # ← НОВОЕ: validation
+        "silhouette_validation": round(float(sil_valid), 4) if sil_valid is not None else None,
+        "davies_bouldin_validation": round(float(db_valid), 4) if db_valid is not None else None,
+        "n_valid_validation": int(p_valid.height),
+        "n_total_validation": int(p_all.height),
         "features": features,
         "skewed": skewed,
         "seed": seed,
@@ -268,7 +316,9 @@ def run(config_path: str | Path, sessions_path: str | None = None,
 
     return manifest
 
+
 run_clustering = run
+
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Кластеризация пользователей (Участник 4)")
@@ -278,5 +328,7 @@ def main() -> None:
     args = ap.parse_args()
     run(args.config, args.sessions, args.out_dir)
 
+
 if __name__ == "__main__":
     main()
+    
