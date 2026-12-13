@@ -49,3 +49,9 @@ results_team/
 results_downtime*/
 /metrics.csv
 *.parquet
+
+# Local notes, VS Code workspace and threshold search tables
+/DEFENSE_LOAD.md
+/MTS-load.code-workspace
+/reports/downtime/DEFENSE.md
+/reports/downtime/grid_*.csv

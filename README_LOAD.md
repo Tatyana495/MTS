@@ -1,10 +1,10 @@
 # Участник 3 · Оценка и прогноз нагрузки
 
-Модуль для [Tatyana495/MTS](https://github.com/Tatyana495/MTS). Работает независимо от обучения моделей длительности. Результаты эксперимента и текст для защиты находятся в [reports/load/RESULTS.md](reports/load/RESULTS.md). В корне есть демонстрационный ноутбук Tower_Load.ipynb.
+Модуль для [Tatyana495/MTS](https://github.com/Tatyana495/MTS). Работает независимо от обучения моделей длительности. Результаты эксперимента приведены в [reports/load/RESULTS.md](reports/load/RESULTS.md). В корне есть демонстрационный ноутбук Tower_Load.ipynb.
 
 ## Работа в VS Code
 
-[Подробный разбор кода и вопросы комиссии](DEFENSE_LOAD.md). Откройте MTS-load.code-workspace и выберите интерпретатор .venv. При наличии расширений Python и Python Debugger можно выбрать сценарий в разделе «Запуск и отладка» и нажать F5. Для ноутбука выберите то же ядро в расширении Jupyter.
+Откройте корень проекта в VS Code. Выберите интерпретатор из окружения, в котором установлены зависимости проекта. В [Tower_Load.ipynb](Tower_Load.ipynb) выберите то же окружение в качестве ядра Jupyter.
 
 Проверка двух модулей после подготовки данных выполняется командой
 `python -m src.pipeline --config configs/load_smoke.yaml --sessions data/sample_sessions.parquet --out-dir results_smoke`.

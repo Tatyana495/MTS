@@ -83,6 +83,6 @@ python -m src.pipeline --config configs/default.yaml --sessions data/sample_sess
 
 ## Участник 5. Длительная неактивность и общий запуск
 
-[Методика и команды запуска](README_DOWNTIME.md) · [Презентация](reports/downtime/Shanghai_Telecom.pdf) · [Карта рисков для скачивания](reports/downtime/risk_map.html) · [Выступление](reports/downtime/DEFENSE.md)
+[Методика и команды запуска](README_DOWNTIME.md) · [Презентация](reports/downtime/Shanghai_Telecom.pdf) · [Карта рисков для скачивания](reports/downtime/risk_map.html)
 
 После расчёта нагрузки запустите `python -m src.downtime --config configs/default.yaml`. Общая команда `python -m src.pipeline --config configs/default.yaml` обрабатывает также доступные модули команды. Для сверки всех шести задач используйте список подключённых модулей и корневой metrics.csv.
