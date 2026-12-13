@@ -104,4 +104,4 @@ next_tower:
     iterations: 400
     depth: 6
     learning_rate: 0.1
-    train_include_target: true
+    train_include_target: drop
