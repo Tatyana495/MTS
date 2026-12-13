@@ -1,13 +1,17 @@
 {
   "module": "next_tower",
-  "created_at": "2026-12-09T20:52:28.966336",
+  "created_at": "2026-12-13T20:38:10.526410",
   "sessions_path": "data/sessions.parquet",
   "n_sessions": 6950877,
   "split": {
-    "train_start": "2014-06-01",
-    "train_end": "2014-10-01",
-    "val_end": "2014-11-01",
-    "test_end": "2014-12-01"
+    "train_start": "2014-06-01T00:00:00",
+    "train_end": "2014-10-01T00:00:00",
+    "val_end": "2014-11-01T00:00:00",
+    "test_end": "2014-12-01T00:00:00",
+    "val_start": "2014-10-01T00:00:00",
+    "val_select_start": "2014-10-16T00:00:00",
+    "test_start": "2014-11-01T00:00:00",
+    "end": "2014-12-01T00:00:00"
   },
   "val_select_start": "2014-10-16 00:00:00",
   "seed": 42,
@@ -27,7 +31,7 @@
     "min_user_history": 3,
     "train_query_sample": 20000,
     "eval_chunk_queries": 40000,
-    "val_select_start": "2014-10-16",
+    "val_select_start": "2014-10-16T00:00:00",
     "baselines": [
       "current_tower",
       "user_top",
@@ -46,9 +50,9 @@
   "catboost_available": true,
   "scipy_available": true,
   "ranker_trained": true,
-  "train_seconds": 2396.74,
-  "inference_seconds": 2501.03,
-  "total_seconds": 4951.42,
+  "train_seconds": 1292.47,
+  "inference_seconds": 1707.29,
+  "total_seconds": 3027.55,
   "n_by_split": {
     "tuning": 464490,
     "val_select": 576843,
@@ -56,30 +60,29 @@
   },
   "exclusions": {
     "tuning": {
-      "gap_too_long": 4365,
       "next_unknown": 14866,
       "cur_unknown": 49966,
+      "gap_too_long": 4365,
       "no_next": 255
     },
     "val_select": {
-      "gap_too_long": 4813,
       "next_unknown": 20627,
       "cur_unknown": 65198,
+      "gap_too_long": 4813,
       "no_next": 324
     },
     "test": {
-      "no_next": 6397,
       "next_unknown": 42913,
       "cur_unknown": 146669,
-      "gap_too_long": 5463
+      "gap_too_long": 5463,
+      "no_next": 6397
     }
   },
   "train_stats": {
-    "gap_too_long": 42158,
     "cur_unknown": 454061,
-    "next_unknown": 138726,
-    "train_target_outside_candidates": 255059,
-    "no_next": 1761
+    "next_unknown": 138611,
+    "gap_too_long": 37692,
+    "no_next": 8558
   },
   "models_evaluated": [
     "current_tower",
@@ -88,9 +91,9 @@
     "ranker"
   ],
   "chosen_model": "ranker",
-  "metrics_csv_rows_total": 381,
+  "metrics_csv_rows_total": 274,
   "artifacts": [
-    "results_next_tower/next_tower_predictions.parquet",
-    "results_next_tower/next_tower_metrics.csv"
+    "results_next_tower\\next_tower_predictions.parquet",
+    "results_next_tower\\next_tower_metrics.csv"
   ]
 }

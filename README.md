@@ -2,7 +2,7 @@
 
 Воспроизводимый командный ML-проект анализа и прогнозирования активности мобильной сети на основе шестимесячного журнала подключений **Shanghai Telecom** (июнь–ноябрь 2014 года, 6,95 млн сессий, 3 042 точки подключения, 9 739 пользователей).
 
-Подробный интеграционный аудит всех пяти частей, найденных проблем, исправлений и результатов тестирования приведён в [reports/INTEGRATION_AUDIT.md](reports/INTEGRATION_AUDIT.md).
+Подробный интеграционный аудит всех пяти частей, найденных проблем, исправлений и результатов тестирования приведён в [reports/INTEGRATION_AUDIT.md](reports/INTEGRATION_AUDIT.md), а единая сводная таблица для финальной презентации — в [reports/FINAL_METRICS.md](reports/FINAL_METRICS.md).
 
 ---
 
@@ -95,20 +95,18 @@ data/sessions.parquet · data/towers.parquet · data/coverage_15min.parquet
 |---|---|---|---|---|---|
 | **1** | Длительность сессии (`test`, `n=1 105 935`) | `user_hour 28d`: MAE `1 917,91 с` (`Global median`: `2 185,24 с`) | **`Two-stage Long/Short`**: MAE **`1 609,32 с`**, MedAE `614,00 с`, RMSE `2 835,02 с` | **−16,09%** MAE (−26,35% vs Global) | [results_duration/metrics.csv](results_duration/metrics.csv) |
 | **1** | Интервалы `P10–P90` (`test`) | Номинальное покрытие `80,0%` | `CatBoost MultiQuantile + CQR`: покрытие **`78,98%`**, ширина `5 301 с` | 0 алертов мониторинга за 30 дн. ноября | [results_duration/duration_quantile_metrics.csv](results_duration/duration_quantile_metrics.csv) |
-| **2** | Следующая станция (`test`, `all`, `n=904 493`) | `markov`: Hit@1 `0,6023`, Hit@3 `0,7304`, Hit@5 `0,7781` | **`CatBoostRanker`**: Hit@1 **`0,6612`**, Hit@3 **`0,8344`**, Hit@5 **`0,8747`** (`cand_recall 0,9352`) | **+9,66 п.п.** Hit@5 (+10,40 п.п. Hit@3) | [results_next_tower/next_tower_metrics.csv](results_next_tower/next_tower_metrics.csv)¹ |
-| **2** | Следующая станция (`changed`, смена вышки) | `current_tower` Hit@5 `0,0116`; `markov` Hit@5 `0,3713` | **`CatBoostRanker`**: Hit@3 **`0,5190`**, Hit@5 **`0,6359`** | **+26,46 п.п.** Hit@5 vs Markov | [results_next_tower/next_tower_metrics.csv](results_next_tower/next_tower_metrics.csv)¹ |
+| **2** | Следующая станция (`test`, `all`, `n=904 493`) | `markov`: Hit@1 `0,6023`, Hit@3 `0,7304`, Hit@5 `0,7781`, MRR@5 `0,6703` | **`CatBoostRanker`**: Hit@1 **`0,6611`**, Hit@3 **`0,8274`**, Hit@5 **`0,8640`**, MRR@5 **`0,7454`** (`cand_recall 0,9352`) | **+8,59 п.п.** Hit@5, **+9,70 п.п.** Hit@3, **+0,0751** MRR@5 | [results_next_tower/next_tower_metrics.csv](results_next_tower/next_tower_metrics.csv) |
+| **2** | Следующая станция (`changed`, смена вышки, `n=310 962`) | `current_tower`: Hit@5 `0,0116`, MRR@5 `0,0041`; `markov`: Hit@5 `0,3713`, MRR@5 `0,1449` | **`CatBoostRanker`**: Hit@3 **`0,4985`**, Hit@5 **`0,6048`**, MRR@5 **`0,2754`** | **+23,35 п.п.** Hit@5, **+0,1305** MRR@5 vs Markov | [results_next_tower/next_tower_metrics.csv](results_next_tower/next_tower_metrics.csv) |
 | **3** | Нагрузка, горизонт `15 мин` (`n=8 724 456`) | `last`: MAE `0,08824`, WAPE `29,98%` | **`CatBoost both`**: MAE **`0,08395`**, RMSE `0,27645`, WAPE **`28,52%`** | **−4,86%** MAE | [reports/load/metrics.csv](reports/load/metrics.csv) |
 | **3** | Нагрузка, горизонт `60 мин` (`n=8 715 330`) | `last`: MAE `0,20021`, WAPE `67,99%` | **`CatBoost geo5`**: MAE **`0,18501`**, RMSE `0,49201`, WAPE **`62,83%`** | **−7,59%** MAE | [reports/load/metrics.csv](reports/load/metrics.csv) |
-| **4a** | Кластеризация (`K=4`, train `17 769` проф., `as_of=1 окт` `7 015` польз.) | Без разбиения / перебор `K=2..8` | **`KMeans (K=4)`**: Silhouette **`0,2719`**, Davies–Bouldin **`1,2551`** (`5 043` кластер., `1 972` искл.)² | Устойчивая структура из 4 сегментов | [reports/clustering/metrics.csv](reports/clustering/metrics.csv) |
-| **4b** | Аномалии, синтетика (`test`, `n=726 471`) | `rule` (квантили окт): Precision `0,1746`, Recall **`0,7500`**, AP `0,1335` | **`Isolation Forest`** (бюджет 1%): Precision **`0,2685`**, Recall `0,3438`, AP **`0,1750`**² | **+0,0415** AP, **+9,38 п.п.** Precision | [reports/anomalies/metrics.csv](reports/anomalies/metrics.csv) |
-| **4b** | Аномалии, реальные (`test`, `n=726 471`) | `rule`: alert rate `3,58%` (`26 014` алертов) | `Isolation Forest`: alert rate **`0,95%`** (`6 878` алертов; пересечение `5 727`)² | Калибровка удержана в бюджете 1% | [reports/anomalies/run_manifest.json](reports/anomalies/run_manifest.json) |
+| **4a** | Кластеризация (`K=4`, train `17 769` проф., `as_of=1 окт` `7 015` польз.) | Без разбиения / перебор `K=2..8` | **`KMeans (K=4)`**: Silhouette **`0,2719`**, Davies–Bouldin **`1,2551`** (`5 043` кластер., `1 972` искл.)¹ | Устойчивая структура из 4 сегментов | [reports/clustering/metrics.csv](reports/clustering/metrics.csv) |
+| **4b** | Аномалии, синтетика (`test`, `n=726 471`) | `rule` (квантили окт): Precision `0,1746`, Recall **`0,7500`**, AP `0,1335` | **`Isolation Forest`** (бюджет 1%): Precision **`0,2685`**, Recall `0,3438`, AP **`0,1750`**¹ | **+0,0415** AP, **+9,38 п.п.** Precision | [reports/anomalies/metrics.csv](reports/anomalies/metrics.csv) |
+| **4b** | Аномалии, реальные (`test`, `n=726 471`) | `rule`: alert rate `3,58%` (`26 014` алертов) | `Isolation Forest`: alert rate **`0,95%`** (`6 878` алертов; пересечение `5 727`)¹ | Калибровка удержана в бюджете 1% | [reports/anomalies/run_manifest.json](reports/anomalies/run_manifest.json) |
 | **5** | Простои `early` (`n=1 927 403`, `136 502` эп.) | `seasonal`: AP `0,3353`, event F1 `0,4491`, FP/tower-day `2,357` | **`CatBoost history`** (`thr=0,40`): AP **`0,5351`**, event F1 **`0,6336`** (`P=56,7%`, `R=71,8%`), FP/d **`0,823`** | **+0,1998** AP, **−65,1%** ложных/день | [reports/downtime/metrics.csv](reports/downtime/metrics.csv) |
 | **5** | Простои `post15` (`n=217 586`, `136 651` эп.) | `seasonal`: AP `0,7037`, event F1 `0,7704`, FP/tower-day `0,844` | **`CatBoost history`** (`thr=0,40`): AP **`0,7958`**, event F1 **`0,7799`** (`P=67,0%`, `R=93,2%`), FP/d **`0,689`** | **+0,0921** AP, **−18,4%** ложных/день | [reports/downtime/metrics.csv](reports/downtime/metrics.csv) |
 | **5** | Остаток простоя (`post15`, `215 672` полн. эп.) | `KM`: MAE `277,49 мин`, MedAE **`60,00 мин`** | **`CatBoost MAE`**: MAE **`267,00 мин`**, P90 AE **`578,92 мин`**, MedAE `67,56 мин` | **−3,78%** MAE (уступает по MedAE) | [reports/downtime/metrics.csv](reports/downtime/metrics.csv) |
 
-> ¹ **Примечание по части 2 (`mrr@5`):** в `results_next_tower/next_tower_metrics.csv` значения `hit@1/3/5` и `candidate_recall` валидны, но сохранённый `mrr@5` был рассчитан до исправления отступа в `_acc_add` (коммит `e732733`), поэтому учитывал позиции > 5 (`MRR@30`). В актуальном коде `src/next_tower.py` ошибка исправлена и проверена автотестом и smoke-прогоном; для обновления `mrr@5` на полном датасете требуется перепрогон `python -m src.next_tower --config configs/default.yaml` (~55–80 мин на CPU).
->
-> ² **Примечание по части 4:** метрики в `reports/clustering/` и `reports/anomalies/` получены после интеграционного аудита и исправления двух методологических ошибок на полном датасете (6,95 млн сессий): исключения пятницы из `weekend_share` (`dt.weekday() >= 6` в Polars) и устранения временной утечки `user_total` + расчёта непрерывного AP для Isolation Forest.
+> ¹ **Примечание по происхождению результатов:** части 2 (`next_tower`), 3 (`load`), 4a (`clustering`), 4b (`anomalies`) и 5 (`downtime`) полностью перепрогнаны на всём датасете (`6 950 877` сессий) после интеграции и исправления ошибок аудита; часть 1 (`duration`) использует эталонные артефакты `c8c8102`, подтверждённые по SHA-256 (`19/19` файлов). Полная сводная таблица с ограничениями приведена в [reports/FINAL_METRICS.md](reports/FINAL_METRICS.md).
 
 **Кластеры пользователей (`as_of_ts = 2014-10-01`, `7 015` пользователей в 28-дневном окне, после исправления `weekend_share`):**
 
@@ -234,6 +232,7 @@ MTS/
 ├── results_duration/               # Отчётные CSV/JSON-метрики и SHA-256 манифест части 1
 ├── results_next_tower/             # Метрики и манифест полного прогона части 2
 ├── reports/
+│   ├── FINAL_METRICS.md            # Единая сводная таблица всех 5 частей для финальной презентации
 │   ├── INTEGRATION_AUDIT.md        # Полный итоговый интеграционный аудит проекта
 │   ├── AUDIT_PART1.md              # Технический аудит части 1
 │   ├── load/                       # Результаты, метрики, манифест и графики части 3

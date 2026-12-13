@@ -141,3 +141,19 @@ def test_data_manifest_matches_prepared_tables_if_present():
         fpath = ROOT / "data" / name
         assert fpath.exists(), f"Отсутствует data/{name}"
         assert file_sha256(fpath) == info["sha256"], f"Несовпадение SHA-256 для data/{name}"
+
+
+def test_next_tower_saved_metrics_satisfy_mrr_and_hit_invariants():
+    import pandas as pd
+
+    mpath = ROOT / "results_next_tower" / "next_tower_metrics.csv"
+    assert mpath.exists(), "Отсутствует results_next_tower/next_tower_metrics.csv"
+    df = pd.read_csv(mpath)
+    piv = df.pivot_table(index=["split", "scenario", "model"], columns="metric", values="value")
+    for idx, row in piv.iterrows():
+        if idx[2] == "candidate_generator":
+            continue
+        h1, h3, h5, mrr5 = row["hit@1"], row["hit@3"], row["hit@5"], row["mrr@5"]
+        assert 0.0 <= h1 <= h3 <= h5 <= 1.0, f"Нарушена монотонность Hit@K для {idx}"
+        assert h1 - 1e-6 <= mrr5 <= h5 + 1e-6, f"Нарушено Hit@1 <= MRR@5 <= Hit@5 для {idx}"
+
