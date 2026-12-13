@@ -94,6 +94,29 @@ def run_pipeline(
         print("[pipeline] clustering: SKIPPED/FAILED:", e)
 
 
+    # --- Участник 4: Аномалии ---
+    try:
+        from .anomalies import run as run_anomalies
+        an_out_dir = (
+            str(out_dir_override / "anomalies")
+            if out_dir_override is not None
+            else str(cfg.get("paths", {}).get("anomalies_out_dir", "results_anomalies"))
+        )
+        man_an = run_anomalies(
+            config_path=str(cfg_path),
+            sessions_path=str(sessions_path),
+            out_dir=an_out_dir,
+        )
+        print(f"[pipeline] anomalies: OK, "
+              f"baseline alert rate={man_an['alert_rate_rule_test']:.4f}, "
+              f"IF alert rate={man_an['alert_rate_if_test']:.4f}, "
+              f"пересечение={man_an['n_both_test']:,}")
+    except Exception as e:
+        print("[pipeline] anomalies: SKIPPED/FAILED:", e)
+
+    print("[pipeline] Статус модулей других участников (вне границ части 1 ТЗ):", flush=True)
+    # ... (остаток функции без изменений)
+
     print("[pipeline] Статус модулей других участников (вне границ части 1 ТЗ):", flush=True)
     for mod_name, desc in PENDING_TEAM_MODULES:
         mod_file = root / "src" / f"{mod_name}.py"
@@ -105,6 +128,7 @@ def run_pipeline(
         "duration_selected_model": dur_res["selected_model"],
         "pending_modules": [m for m, _ in PENDING_TEAM_MODULES],
     }
+
 
 
 def main() -> None:

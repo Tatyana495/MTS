@@ -20,9 +20,7 @@ from sklearn.ensemble import IsolationForest
 from sklearn.metrics import average_precision_score, precision_score, recall_score
 
 
-# ---------------------------------------------------------------
 # 1. Пары последовательных сессий
-# ---------------------------------------------------------------
 def build_transitions(sessions: pl.DataFrame, max_gap_hours: float = 48.0) -> pl.DataFrame:
     s = sessions.sort(["user_id", "start_ts"])
 
@@ -79,9 +77,7 @@ def build_transitions(sessions: pl.DataFrame, max_gap_hours: float = 48.0) -> pl
     ])
 
 
-# ---------------------------------------------------------------
 # 2. Признаки перехода
-# ---------------------------------------------------------------
 def add_transition_features(transitions: pl.DataFrame, alpha: float = 1.0) -> pl.DataFrame:
     """Признаки перехода с причинностью (cum_count) и is_moved."""
     t = transitions.sort(["user_id", "start_ts"])
@@ -128,9 +124,7 @@ def add_transition_features(transitions: pl.DataFrame, alpha: float = 1.0) -> pl
     return t
 
 
-# ---------------------------------------------------------------
 # 3. Baseline: правило на квантилях (пороги — с октября)
-# ---------------------------------------------------------------
 def compute_baseline_thresholds(
     t: pl.DataFrame,
     q: float = 0.99,
@@ -167,9 +161,7 @@ def baseline_rule_anomaly(
     )
 
 
-# ---------------------------------------------------------------
 # 4. Isolation Forest: обучение на train, порог на октябре
-# ---------------------------------------------------------------
 def run_isolation_forest(
     t: pl.DataFrame,
     features: list[str] | None = None,
@@ -199,9 +191,7 @@ def run_isolation_forest(
     ]), iso, threshold
 
 
-# ---------------------------------------------------------------
 # 5. reason_code по ТЗ
-# ---------------------------------------------------------------
 def assign_reason_code(
     t: pl.DataFrame,
     october_split: str = "validation",
@@ -231,9 +221,7 @@ def assign_reason_code(
     )
 
 
-# ---------------------------------------------------------------
 # 6. Синтетические аномалии
-# ---------------------------------------------------------------
 def inject_synthetic_anomalies(
     t: pl.DataFrame,
     seed: int = 42,
@@ -315,9 +303,6 @@ def inject_synthetic_anomalies(
     return syn, is_synthetic, anomaly_class
 
 
-# ---------------------------------------------------------------
-# 7. Основной запуск
-# ---------------------------------------------------------------
 DEFAULT_FEATURES = ["is_moved", "dist_km", "gap_sec", "transition_rarity", "hour_rarity"]
 
 
