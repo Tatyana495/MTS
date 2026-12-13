@@ -1,10 +1,17 @@
-import pytest
-import polars as pl
-import numpy as np
+"""Автотесты модуля обнаружения аномальных перемещений (часть 4б)."""
+
+from __future__ import annotations
+
 import os
-import json
 from datetime import datetime, timedelta
+
+import numpy as np
+import polars as pl
+import pytest
+import yaml
+
 from src import anomalies as a
+
 
 # =========================================================
 # 1. ТЕСТЫ ДЛЯ ФОРМИРОВАНИЯ ПЕРЕХОДОВ
@@ -16,25 +23,29 @@ def test_build_transitions_basic():
         "user_id": ["u1", "u1", "u1"],
         "session_id": ["s1", "s2", "s3"],
         "start_ts": [now, now + timedelta(hours=1), now + timedelta(hours=3)],
-        "end_ts": [now + timedelta(minutes=10), now + timedelta(hours=1, minutes=10), now + timedelta(hours=3, minutes=10)],
+        "end_ts": [
+            now + timedelta(minutes=10),
+            now + timedelta(hours=1, minutes=10),
+            now + timedelta(hours=3, minutes=10),
+        ],
         "tower_id": ["t1", "t2", "t3"],
-        "lat": [30.0, 31.0, 32.0],
-        "lon": [120.0, 121.0, 122.0],
+        "lat": [30.8, 31.2, 31.6],
+        "lon": [121.0, 121.4, 121.8],
         "split": ["train", "train", "train"],
         "touches_suspected_gap": [False, False, False],
         "in_right_truncated_edge": [False, False, False],
     }
     df = pl.DataFrame(data)
-    
     transitions = a.build_transitions(df, max_gap_hours=48)
-    
+
     assert transitions.height == 2
     row0 = transitions.row(0, named=True)
     assert row0["session_id"] == "s2"
     assert row0["prev_session_id"] == "s1"
     assert row0["tower_id"] == "t2"
     assert row0["prev_tower_id"] == "t1"
-    assert row0["dist_km"] > 100 
+    assert row0["dist_km"] > 50
+
 
 def test_build_transitions_filters():
     """Проверка фильтрации невалидных переходов (gap, split, отсутствие вышек)."""
@@ -43,10 +54,15 @@ def test_build_transitions_filters():
         "user_id": ["u1", "u1", "u1", "u1"],
         "session_id": ["s1", "s2", "s3", "s4"],
         "start_ts": [now, now + timedelta(hours=1), now + timedelta(hours=2), now + timedelta(hours=50)],
-        "end_ts": [now + timedelta(minutes=10), now + timedelta(hours=1, minutes=10), now + timedelta(hours=2, minutes=10), now + timedelta(hours=50, minutes=10)],
+        "end_ts": [
+            now + timedelta(minutes=10),
+            now + timedelta(hours=1, minutes=10),
+            now + timedelta(hours=2, minutes=10),
+            now + timedelta(hours=50, minutes=10),
+        ],
         "tower_id": ["t1", None, "t3", "t4"],
-        "lat": [30.0, 31.0, 32.0, 33.0],
-        "lon": [120.0, 121.0, 122.0, 123.0],
+        "lat": [31.0, 31.1, 31.2, 31.3],
+        "lon": [121.0, 121.1, 121.2, 121.3],
         "split": ["train", "train", "validation", "train"],
         "touches_suspected_gap": [False, False, False, False],
         "in_right_truncated_edge": [False, False, False, False],
@@ -55,8 +71,65 @@ def test_build_transitions_filters():
     transitions = a.build_transitions(df, max_gap_hours=48)
     assert transitions.height == 0
 
+
+def test_build_transitions_no_gap_bridging_and_simultaneous_timestamps():
+    """Проверка: нет склейки через сбой журнала и одинаковые timestamps не дают валидный gap > 0."""
+    now = datetime(2014, 10, 11, 20, 0)
+    data = {
+        "user_id": ["u1", "u1", "u1", "u2", "u2"],
+        "session_id": ["s1", "s2_gap", "s3_after", "s4_tie1", "s5_tie2"],
+        "start_ts": [
+            now,
+            now + timedelta(hours=4),
+            now + timedelta(hours=10),
+            now,
+            now,
+        ],
+        "end_ts": [
+            now + timedelta(minutes=15),
+            now + timedelta(hours=4, minutes=15),
+            now + timedelta(hours=10, minutes=15),
+            now + timedelta(minutes=10),
+            now + timedelta(minutes=20),
+        ],
+        "tower_id": ["t1", "t2", "t3", "t1", "t2"],
+        "lat": [31.1, 31.2, 31.3, 31.1, 31.2],
+        "lon": [121.1, 121.2, 121.3, 121.1, 121.2],
+        "split": ["validation"] * 5,
+        "touches_suspected_gap": [False, True, False, False, False],
+        "in_right_truncated_edge": [False] * 5,
+    }
+    t = a.build_transitions(pl.DataFrame(data), max_gap_hours=48)
+    # s1->s2_gap и s2_gap->s3_after отброшены из-за сбоя; s4_tie1->s5_tie2 отброшен (start <= prev_end)
+    assert t.height == 0
+
+
+def test_build_transitions_empty_dataframe():
+    """Пустая таблица сессий обрабатывается корректно без исключений."""
+    empty = pl.DataFrame(
+        schema={
+            "user_id": pl.String,
+            "session_id": pl.String,
+            "start_ts": pl.Datetime("ns"),
+            "end_ts": pl.Datetime("ns"),
+            "tower_id": pl.String,
+            "lat": pl.Float64,
+            "lon": pl.Float64,
+            "split": pl.String,
+            "touches_suspected_gap": pl.Boolean,
+            "in_right_truncated_edge": pl.Boolean,
+        }
+    )
+    t = a.build_transitions(empty, max_gap_hours=48)
+    assert t.height == 0
+    tf = a.add_transition_features(t)
+    assert tf.height == 0
+    syn, y, cls = a.inject_synthetic_anomalies(tf, seed=42)
+    assert syn.height == 0 and len(y) == 0 and len(cls) == 0
+
+
 # =========================================================
-# 2. ТЕСТЫ ДЛЯ ПРИЗНАКОВ (ПРИЧИННОСТЬ)
+# 2. ТЕСТЫ ДЛЯ ПРИЗНАКОВ (ПРИЧИННОСТЬ И КОРРЕКТНОСТЬ)
 # =========================================================
 def test_add_transition_features_causality():
     """Проверка, что transition_rarity и hour_rarity строго причинны (не зависят от будущих переходов)."""
@@ -64,20 +137,15 @@ def test_add_transition_features_causality():
     data = {
         "user_id": ["u1"] * 3,
         "session_id": ["s1", "s2", "s3"],
-        # s1 и s2 в один час (10), s3 в другой (11)
         "start_ts": [now, now + timedelta(minutes=30), now + timedelta(hours=1)],
         "prev_tower_id": [None, "t1", "t2"],
         "tower_id": ["t1", "t2", "t3"],
         "dist_km": [0.0, 1.0, 2.0],
-        "gap_sec": [0, 3600, 3600],
+        "gap_sec": [0.0, 3600.0, 3600.0],
     }
     df = pl.DataFrame(data)
     t = a.add_transition_features(df, alpha=1.0)
 
-    # Строго причинный знаменатель user_cnt_cum (без будущего user_total):
-    # s1 (user_cnt=1, pair_cnt=1, hour_cnt=1): 1/(1+1)=0.5, 1/(1+1)=0.5
-    # s2 (user_cnt=2, pair_cnt=1, hour_cnt=2): 1/(2+1)=1/3, 2/(2+1)=2/3
-    # s3 (user_cnt=3, pair_cnt=1, hour_cnt=1): 1/(3+1)=0.25, 1/(3+1)=0.25
     row0 = t.filter(pl.col("session_id") == "s1").row(0, named=True)
     assert row0["transition_rarity"] == pytest.approx(1.0 / 2.0)
     assert row0["hour_rarity"] == pytest.approx(1.0 / 2.0)
@@ -90,128 +158,271 @@ def test_add_transition_features_causality():
     assert row2["transition_rarity"] == pytest.approx(1.0 / 4.0)
     assert row2["hour_rarity"] == pytest.approx(1.0 / 4.0)
 
-    # Мутационный тест причинности: добавление будущих переходов не меняет прошлые значения!
-    future = pl.DataFrame({
-        "user_id": ["u1"] * 5,
-        "session_id": [f"f{i}" for i in range(5)],
-        "start_ts": [now + timedelta(days=10 + i) for i in range(5)],
-        "prev_tower_id": ["t3"] * 5,
-        "tower_id": ["t9"] * 5,
-        "dist_km": [5.0] * 5,
-        "gap_sec": [1200] * 5,
-    })
+    # Мутационный тест причинности: добавление будущих переходов не меняет прошлые значения
+    future = pl.DataFrame(
+        {
+            "user_id": ["u1"] * 5,
+            "session_id": [f"f{i}" for i in range(5)],
+            "start_ts": [now + timedelta(days=10 + i) for i in range(5)],
+            "prev_tower_id": ["t3"] * 5,
+            "tower_id": ["t9"] * 5,
+            "dist_km": [5.0] * 5,
+            "gap_sec": [1200.0] * 5,
+        }
+    )
     t_ext = a.add_transition_features(pl.concat([df, future]), alpha=1.0).filter(
         pl.col("session_id").is_in(["s1", "s2", "s3"])
     )
     assert t_ext["transition_rarity"].to_list() == pytest.approx(t["transition_rarity"].to_list())
     assert t_ext["hour_rarity"].to_list() == pytest.approx(t["hour_rarity"].to_list())
-        
+
+
+def test_add_transition_features_correctness():
+    """Проверка корректности всех признаков через ручной расчет на маленьком датасете."""
+    now = datetime(2014, 10, 1, 10, 0)
+    data = {
+        "user_id": ["u1"] * 5,
+        "session_id": ["s1", "s2", "s3", "s4", "s5"],
+        "start_ts": [
+            now,
+            now + timedelta(hours=2),
+            now + timedelta(hours=4),
+            now + timedelta(hours=5),
+            now + timedelta(hours=6),
+        ],
+        "prev_tower_id": [None, "t1", "t2", "t3", "t4"],
+        "tower_id": ["t1", "t2", "t3", "t4", "t5"],
+        "dist_km": [0.0, 0.5, 5.0, 0.5, 10.0],
+        "gap_sec": [0.0, 120.0, 7200.0, 60.0, 30.0],
+    }
+    t = a.add_transition_features(pl.DataFrame(data), alpha=1.0)
+    t_valid = t.filter(pl.col("prev_tower_id").is_not_null())
+
+    assert t_valid["is_moved"].to_list() == [0, 1, 0, 1]
+    assert t_valid["transition_rarity"].to_list() == pytest.approx([1 / 3, 1 / 4, 1 / 5, 1 / 6])
+    assert t_valid["hour_rarity"].to_list() == pytest.approx([1 / 3, 1 / 4, 1 / 5, 1 / 6])
+
+    speed_actual = t_valid["speed_kmh"].to_list()
+    assert speed_actual[0] == pytest.approx(15.0)
+    assert speed_actual[1] == pytest.approx(2.5)
+    assert speed_actual[2] == pytest.approx(30.0)
+    assert speed_actual[3] is None
+
+    assert t_valid["log_dist"].to_list() == pytest.approx([np.log(1.5), np.log(6.0), np.log(1.5), np.log(11.0)])
+    assert t_valid["log_gap"].to_list() == pytest.approx([np.log(121), np.log(7201), np.log(61), np.log(31)])
+
+
 # =========================================================
-# 3. ТЕСТЫ ДЛЯ BASELINE
+# 3. ТЕСТЫ ДЛЯ BASELINE, НЕПРЕРЫВНОГО SCORE И AP
 # =========================================================
 def test_baseline_thresholds_and_rule():
     """Проверка, что пороги считаются по октябрю, а правило корректно срабатывает."""
     n = 1000
-    # Все значения одинаковые, чтобы q99 был предсказуем
     data = {
         "split": ["train"] * n + ["validation"] * n,
         "dist_km": [0.5] * n + [0.5] * n,
         "gap_sec": [500.0] * n + [500.0] * n,
         "transition_rarity": [0.5] * n + [0.5] * n,
+        "hour_rarity": [0.5] * n + [0.5] * n,
     }
-    df = pl.DataFrame(data)
-    
-    # Добавляем аномалию в validation (одна строка на 1500-й позиции)
-    df = df.with_columns(
-        pl.when((pl.col("split") == "validation") & (pl.arange(0, 2000) == 1500))
-          .then(1000.0)
-          .otherwise(pl.col("dist_km"))
-          .alias("dist_km")
+    df = pl.DataFrame(data).with_columns(
+        pl.when((pl.col("split") == "validation") & (pl.int_range(0, 2000) == 1500))
+        .then(100.0)
+        .otherwise(pl.col("dist_km"))
+        .alias("dist_km")
     )
-    
     thr = a.compute_baseline_thresholds(df, q=0.99, october_split="validation")
-    assert "thr_dist" in thr
-    
     df_with_alerts = a.baseline_rule_anomaly(df, thresholds=thr)
-    
-    # Аномалия найдена
-    assert df_with_alerts.filter(pl.col("dist_km") > 900)["is_alert_rule"].sum() == 1
-    # В train нет ложных срабатываний
+    assert df_with_alerts.filter(pl.col("dist_km") > 50)["is_alert_rule"].sum() == 1
     assert df_with_alerts.filter(pl.col("split") == "train")["is_alert_rule"].sum() == 0
 
-# =========================================================
-# 4. ТЕСТЫ ДЛЯ IF
-# =========================================================
-def test_isolation_forest_fit_and_threshold():
-    """Проверка, что IF обучается, выдает скор и порог для бюджета 1%."""
-    np.random.seed(42)
-    n = 1000
-    data = {
-        "split": ["train"] * 800 + ["validation"] * 200,
-        "feature1": np.random.normal(0, 1, n).tolist(),
-        "feature2": np.random.normal(0, 1, n).tolist(),
-    }
-    df = pl.DataFrame(data)
-    
-    df_out, iso_model, threshold = a.run_isolation_forest(
-        df, features=["feature1", "feature2"], alert_budget=0.01, n_estimators=10
+
+def test_continuous_rule_score_direction_and_ap():
+    """Проверка направления rule_score (выше = более аномально) и корректности AP."""
+    rng = np.random.default_rng(42)
+    n = 500
+    train_df = pl.DataFrame(
+        {
+            "dist_km": rng.uniform(0.0, 5.0, n),
+            "gap_sec": rng.uniform(60.0, 3600.0, n),
+            "transition_rarity": rng.uniform(0.2, 0.8, n),
+            "hour_rarity": rng.uniform(0.2, 0.8, n),
+        }
     )
-    
-    assert "iso_score" in df_out.columns
-    assert "iso_alert" in df_out.columns
-    assert threshold is not None
-    val_alerts = df_out.filter(pl.col("split") == "validation")["iso_alert"].sum()
-    assert val_alerts <= 5 
+    ref = a.fit_rule_score_reference(train_df, seed=42)
+    probe = pl.DataFrame(
+        {
+            "dist_km": [1.0, 50.0, 1.0, 1.0],
+            "gap_sec": [600.0, 600.0, 150000.0, 600.0],
+            "transition_rarity": [0.5, 0.5, 0.5, 0.001],
+            "hour_rarity": [0.5, 0.5, 0.5, 0.5],
+        }
+    )
+    scores = a.compute_rule_continuous_score(probe, ref)
+    # Аномальные строки (1, 2, 3) должны иметь строго более высокий score, чем норма (0)
+    assert scores[1] > scores[0]
+    assert scores[2] > scores[0]
+    assert scores[3] > scores[0]
+
+    y = np.array([False, True, True, True])
+    cls = np.array([0, 1, 2, 3], dtype=np.int8)
+    res = a.evaluate_detector_metrics(y, cls, scores, scores > scores[0])
+    assert res["AP"] == pytest.approx(1.0)
+    assert res["precision"] == pytest.approx(1.0)
+    assert res["recall"] == pytest.approx(1.0)
+
 
 # =========================================================
-# 5. ТЕСТЫ ДЛЯ REASON_CODE
+# 4. ТЕСТЫ ДЛЯ СИНТЕТИЧЕСКИХ АНОМАЛИЙ (ДОМЕН И СОГЛАСОВАННОСТЬ)
 # =========================================================
+def test_synthetic_anomalies_domain_validity_consistency_and_reproducibility():
+    """Все синтетические аномалии соблюдают max_gap_hours, geo_box, согласованность признаков и воспроизводимость."""
+    rng = np.random.default_rng(7)
+    n = 500
+    gb = {"lat_min": 30.6, "lat_max": 31.9, "lon_min": 120.8, "lon_max": 122.1}
+    df = pl.DataFrame(
+        {
+            "lat": rng.uniform(31.0, 31.4, n),
+            "lon": rng.uniform(121.2, 121.6, n),
+            "prev_lat": rng.uniform(31.0, 31.4, n),
+            "prev_lon": rng.uniform(121.2, 121.6, n),
+            "dist_km": rng.uniform(0.0, 5.0, n),
+            "gap_sec": rng.uniform(60.0, 7200.0, n),
+            "transition_rarity": rng.uniform(0.1, 0.6, n),
+            "hour_rarity": rng.uniform(0.1, 0.6, n),
+            "user_cnt_cum": rng.integers(10, 200, n),
+        }
+    )
+    ts = a.compute_train_domain_stats(df, max_gap_hours=48.0, geo_box=gb)
+    syn1, y1, cls1 = a.inject_synthetic_anomalies(df, seed=42, rate=0.05, train_stats=ts, max_gap_hours=48.0, geo_box=gb)
+    syn2, y2, cls2 = a.inject_synthetic_anomalies(df, seed=42, rate=0.05, train_stats=ts, max_gap_hours=48.0, geo_box=gb)
+
+    # Воспроизводимость
+    assert np.array_equal(y1, y2)
+    assert np.array_equal(cls1, cls2)
+    assert syn1.equals(syn2)
+
+    # Есть и позитивы, и негативы, представлены все 5 классов
+    assert y1.any() and (~y1).any()
+    assert set(cls1[y1].tolist()) == {1, 2, 3, 4, 5}
+
+    # Строгие доменные границы (никаких gap_sec = 864_000!)
+    assert float(syn1["gap_sec"].max()) <= 48.0 * 3600.0
+    assert float(syn1["gap_sec"].min()) > 0.0
+    assert float(syn1["lat"].min()) >= gb["lat_min"] and float(syn1["lat"].max()) <= gb["lat_max"]
+    assert float(syn1["lon"].min()) >= gb["lon_min"] and float(syn1["lon"].max()) <= gb["lon_max"]
+    assert float(syn1["transition_rarity"].min()) > 0.0 and float(syn1["transition_rarity"].max()) <= 1.0
+    assert float(syn1["hour_rarity"].min()) > 0.0 and float(syn1["hour_rarity"].max()) <= 1.0
+
+    # Согласованность зависимых признаков
+    expected_moved = (syn1["dist_km"].to_numpy() > 1.0).astype(np.int8)
+    assert np.array_equal(syn1["is_moved"].to_numpy(), expected_moved)
+    assert np.allclose(syn1["log_dist"].to_numpy(), np.log1p(syn1["dist_km"].to_numpy()))
+    assert np.allclose(syn1["log_gap"].to_numpy(), np.log1p(syn1["gap_sec"].to_numpy()))
+
+
+# =========================================================
+# 5. ТЕСТЫ ДЛЯ IF И REASON_CODE
+# =========================================================
+def test_isolation_forest_fit_and_threshold():
+    """Проверка, что IF обучается, выдает скор в правильном направлении и порог для бюджета 1%."""
+    rng = np.random.default_rng(42)
+    n = 1000
+    df = pl.DataFrame(
+        {
+            "split": ["train"] * 800 + ["validation"] * 200,
+            "feature1": rng.normal(0, 1, n).tolist(),
+            "feature2": rng.normal(0, 1, n).tolist(),
+        }
+    )
+    df_out, iso_model, threshold = a.run_isolation_forest(
+        df, features=["feature1", "feature2"], alert_budget=0.01, n_estimators=20, max_samples=256
+    )
+    assert "iso_score" in df_out.columns and "iso_alert" in df_out.columns
+    assert threshold is not None
+    val_alerts = df_out.filter(pl.col("split") == "validation")["iso_alert"].sum()
+    assert val_alerts <= 5
+    # Направление score: далёкий выброс должен иметь более высокий score, чем центр (0, 0)
+    sc_center = -iso_model.score_samples(np.array([[0.0, 0.0]]))[0]
+    sc_outlier = -iso_model.score_samples(np.array([[15.0, 15.0]]))[0]
+    assert sc_outlier > sc_center
+
+
 def test_assign_reason_code():
     """Проверка, что reason_code присваивается корректно по правилам."""
     now = datetime(2014, 10, 1, 10, 0)
     data = {
         "split": ["validation"] * 5 + ["test"] * 5,
         "dist_km": [5.0] * 5 + [20.0, 5.0, 5.0, 5.0, 5.0],
-        "gap_sec": [500] * 5 + [500, 2000, 500, 500, 500],
+        "gap_sec": [500.0] * 5 + [500.0, 2000.0, 500.0, 500.0, 500.0],
         "transition_rarity": [0.5] * 5 + [0.5, 0.5, 0.01, 0.5, 0.5],
         "hour_rarity": [0.5] * 5 + [0.5, 0.5, 0.5, 0.01, 0.5],
         "start_ts": [now] * 10,
     }
-    df = pl.DataFrame(data)
-    
-    df_out = a.assign_reason_code(df, october_split="validation", q=dict(far_jump=0.9, long_gap=0.9, rare_transition=0.1, unusual_hour=0.1))
-    
+    df_out = a.assign_reason_code(
+        pl.DataFrame(data),
+        october_split="validation",
+        q={"far_jump": 0.9, "long_gap": 0.9, "rare_transition": 0.1, "unusual_hour": 0.1},
+    )
     test = df_out.filter(pl.col("split") == "test")
-    assert test["reason_code"][0] == "FAR_JUMP"
-    assert test["reason_code"][1] == "LONG_GAP"
-    assert test["reason_code"][2] == "RARE_TRANSITION"
-    assert test["reason_code"][3] == "UNUSUAL_HOUR"
-    assert test["reason_code"][4] == "MULTIVARIATE"
+    assert test["reason_code"].to_list() == [
+        "FAR_JUMP",
+        "LONG_GAP",
+        "RARE_TRANSITION",
+        "UNUSUAL_HOUR",
+        "MULTIVARIATE",
+    ]
+
 
 # =========================================================
-# 6. ТЕСТ ИНТЕГРАЦИИ (RUN)
+# 6. ТЕСТ ИНТЕГРАЦИИ (RUN) — С ПОЗИТИВНЫМИ СИНТЕТИЧЕСКИМИ ПРИМЕРАМИ И БЕЗ WARNING
 # =========================================================
 def test_run_pipeline_smoke(tmp_path):
-    """Smoke-тест полного пайплайна на искусственных данных (без сессий)."""
-    now = datetime(2014, 10, 1, 10, 0)
-    n_sessions = 100
+    """Smoke-тест полного пайплайна аномалий с гарантированными позитивными примерами (0 warning)."""
+    now = datetime(2014, 6, 1, 10, 0)
+    n_per_user = 40
     users = [f"u{i}" for i in range(10)]
-    sessions_data = {
-        "user_id": [users[i % 10] for i in range(n_sessions)],
-        "session_id": [f"s{i}" for i in range(n_sessions)],
-        "start_ts": [now + timedelta(hours=i) for i in range(n_sessions)],
-        "end_ts": [now + timedelta(hours=i, minutes=10) for i in range(n_sessions)],
-        "tower_id": ["t1"] * n_sessions,
-        "lat": [30.0] * n_sessions,
-        "lon": [120.0] * n_sessions,
-        "split": ["train"] * 50 + ["validation"] * 25 + ["test"] * 25,
-        "touches_suspected_gap": [False] * n_sessions,
-        "in_right_truncated_edge": [False] * n_sessions,
-    }
-    sessions_df = pl.DataFrame(sessions_data)
+    rows = []
+    sid = 0
+    for u_idx, u in enumerate(users):
+        for step in range(n_per_user):
+            split = "train" if step < 20 else ("validation" if step < 30 else "test")
+            ts = now + timedelta(hours=step * 2 + u_idx * 0.1)
+            rows.append(
+                (
+                    u,
+                    f"s{sid}",
+                    ts,
+                    ts + timedelta(minutes=10),
+                    f"t{step % 3}",
+                    31.2 + 0.01 * (step % 3),
+                    121.4 + 0.01 * (step % 3),
+                    split,
+                    False,
+                    False,
+                )
+            )
+            sid += 1
+
+    sessions_df = pl.DataFrame(
+        rows,
+        schema=[
+            "user_id",
+            "session_id",
+            "start_ts",
+            "end_ts",
+            "tower_id",
+            "lat",
+            "lon",
+            "split",
+            "touches_suspected_gap",
+            "in_right_truncated_edge",
+        ],
+        orient="row",
+    )
     sessions_path = tmp_path / "sessions.parquet"
     sessions_df.write_parquet(sessions_path)
-    
+
     config = {
         "paths": {"data_dir": str(tmp_path), "metrics_csv": str(tmp_path / "metrics.csv")},
         "seed": 42,
@@ -220,99 +431,29 @@ def test_run_pipeline_smoke(tmp_path):
             "transition_alpha": 1.0,
             "october_split": "validation",
             "alert_budget": 0.01,
-            "n_estimators": 5,
-        }
+            "n_estimators": 10,
+            "max_samples": 64,
+            "synthetic_rate": 0.10,
+            "synthetic_seeds": [42, 101],
+            "eval_budgets": [0.01, 0.05],
+            "run_sensitivity": False,
+        },
     }
     config_path = tmp_path / "config.yaml"
-    import yaml
-    with open(config_path, "w") as f:
-        yaml.dump(config, f)
-        
+    with open(config_path, "w", encoding="utf-8") as f:
+        yaml.safe_dump(config, f)
+
     out_dir = tmp_path / "results"
-    
     manifest = a.run(str(config_path), sessions_path=str(sessions_path), out_dir=str(out_dir))
-    
+
     assert os.path.exists(out_dir / "anomalies.parquet")
     assert os.path.exists(out_dir / "isolation_forest.pkl")
     assert os.path.exists(out_dir / "run_manifest.json")
     assert os.path.exists(tmp_path / "metrics.csv")
-    
+
     df_out = pl.read_parquet(out_dir / "anomalies.parquet")
-    assert "is_alert" in df_out.columns
-    assert "iso_alert" in df_out.columns
-    assert "anomaly_score" in df_out.columns
-    assert "reason_code" in df_out.columns
-    assert manifest["primary_detector"] == "baseline_rule"
-
-# =========================================================
-# 2.1 ТЕСТ КОРРЕКТНОСТИ РАСЧЕТА ВСЕХ ПРИЗНАКОВ
-# =========================================================
-def test_add_transition_features_correctness():
-    """Проверка корректности всех признаков через ручной расчет на маленьком датасете."""
-    now = datetime(2014, 10, 1, 10, 0)
-    
-    data = {
-        "user_id": ["u1"] * 5,
-        "session_id": ["s1", "s2", "s3", "s4", "s5"],
-        "start_ts": [
-            now, 
-            now + timedelta(hours=2), 
-            now + timedelta(hours=4), 
-            now + timedelta(hours=5), 
-            now + timedelta(hours=6)
-        ],
-        "prev_tower_id": [None, "t1", "t2", "t3", "t4"],
-        "tower_id": ["t1", "t2", "t3", "t4", "t5"],
-        "dist_km": [0.0, 0.5, 5.0, 0.5, 10.0],
-        "gap_sec": [0, 120, 7200, 60, 30],
-    }
-    df = pl.DataFrame(data)
-    
-    t = a.add_transition_features(df, alpha=1.0)
-    
-    # Отфильтровываем первую сессию (s1), у которой нет перехода
-    t_valid = t.filter(pl.col("prev_tower_id").is_not_null())
-    
-    # --- Проверка is_moved ---
-    is_moved_expected = [0, 1, 0, 1]
-    is_moved_actual = t_valid["is_moved"].to_list()
-    assert is_moved_actual == is_moved_expected
-    
-    # --- Проверка transition_rarity (строго причинно: pair_cnt_cum / (user_cnt_cum + alpha)) ---
-    # s2..s5 имеют user_cnt_cum = 2, 3, 4, 5 и уникальные пары (pair_cnt_cum = 1), alpha = 1.0:
-    tr_expected = [1.0 / 3.0, 1.0 / 4.0, 1.0 / 5.0, 1.0 / 6.0]
-    tr_actual = t_valid["transition_rarity"].to_list()
-    for exp, act in zip(tr_expected, tr_actual):
-        assert act == pytest.approx(exp)
-        
-    # --- Проверка hour_rarity (строго причинно: hour_cnt_cum / (user_cnt_cum + alpha)) ---
-    # s2 (час 12), s3 (час 14), s4 (час 15), s5 (час 16) — все уникальные часы (hour_cnt_cum = 1):
-    hr_expected = [1.0 / 3.0, 1.0 / 4.0, 1.0 / 5.0, 1.0 / 6.0]
-    hr_actual = t_valid["hour_rarity"].to_list()
-    for exp, act in zip(hr_expected, hr_actual):
-        assert act == pytest.approx(exp)
-
-    # --- Проверка speed_kmh ---
-    # s1->s2: 0.5 / (120/3600) = 15.0
-    # s2->s3: 5.0 / (7200/3600) = 2.5
-    # s3->s4: 0.5 / (60/3600) = 30.0
-    # s4->s5: gap=30 < 60 -> None
-    speed_expected = [15.0, 2.5, 30.0, None]
-    speed_actual = t_valid["speed_kmh"].to_list()
-    for exp, act in zip(speed_expected, speed_actual):
-        if exp is None:
-            assert act is None
-        else:
-            assert act == pytest.approx(exp)
-            
-    # --- Проверка log-преобразований ---
-    log_dist_expected = [np.log(1.5), np.log(6.0), np.log(1.5), np.log(11.0)]
-    log_dist_actual = t_valid["log_dist"].to_list()
-    for exp, act in zip(log_dist_expected, log_dist_actual):
-        assert act == pytest.approx(exp)
-        
-    log_gap_expected = [np.log(121), np.log(7201), np.log(61), np.log(31)]
-    log_gap_actual = t_valid["log_gap"].to_list()
-    for exp, act in zip(log_gap_expected, log_gap_actual):
-        assert act == pytest.approx(exp)
-
+    for col in ("is_alert", "iso_alert", "anomaly_score", "rule_score", "reason_code"):
+        assert col in df_out.columns
+    assert manifest["benchmark_version"] == "v2_domain_valid_non_circular"
+    assert "stability_mean_std" in manifest
+    assert "budget_comparison" in manifest

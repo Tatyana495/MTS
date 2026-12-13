@@ -1,11 +1,10 @@
 # tests/test_clustering.py
+import datetime as dt
+from zoneinfo import ZoneInfo
+
+import numpy as np
 import polars as pl
 import pytest
-import datetime as dt
-import os
-import json
-import numpy as np
-from zoneinfo import ZoneInfo
 from sklearn.preprocessing import RobustScaler
 
 from src import clustering
