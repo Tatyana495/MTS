@@ -39,14 +39,14 @@ import pandas as pd
 try:
     from scipy.spatial import cKDTree
     _HAVE_SCIPY = True
-except Exception:  # pragma: no cover
+except ImportError:  # pragma: no cover
     cKDTree = None
     _HAVE_SCIPY = False
 
 try:
     from catboost import CatBoostRanker, Pool
     _HAVE_CATBOOST = True
-except Exception:  # pragma: no cover
+except ImportError:  # pragma: no cover
     CatBoostRanker = None
     Pool = None
     _HAVE_CATBOOST = False
@@ -96,9 +96,9 @@ PRED_COLS = ["session_id", "prediction_ts", "rank", "predicted_tower_id", "score
 def load_config(path):
     if not path or not os.path.exists(path):
         return {}
-    import yaml
-    with open(path, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f) or {}
+    from src.prepare_data import load_config as _load_cfg
+
+    return _load_cfg(path)
 
 
 def resolve_cfg(cfg):
@@ -208,10 +208,13 @@ def build_train_globals(train_df, towers_df, ntc):
 
     neighbors, neighbor_set, tower_pos = {}, {}, {}
     if towers_df is not None and len(towers_df):
+        # Строго ограничиваем справочник станций каталогом, известным на момент обучения (train)
         tv = towers_df.dropna(subset=["lat", "lon"])
+        if catalog:
+            tv = tv[tv["tower_id"].isin(catalog)]
         for t, la, lo in zip(tv["tower_id"].to_numpy(), tv["lat"].to_numpy(), tv["lon"].to_numpy()):
             tower_pos[t] = (float(la), float(lo))
-        if _HAVE_SCIPY and len(tv):
+        if _HAVE_SCIPY and len(tv) > 1:
             la = np.radians(tv["lat"].to_numpy(dtype=float))
             lo = np.radians(tv["lon"].to_numpy(dtype=float))
             unit = np.stack([np.cos(la) * np.cos(lo),
@@ -406,8 +409,14 @@ def iter_user_queries(df, G, ntc, p_start, p_end, mode, sample_rate=0.0, stats=N
         cols = sub[["start_ts", "session_id", "tower_id", "has_location"]].copy()
         cols["nxt_ts"] = nt
         cols["nxt_tower"] = nt_tw
+        has_gap_col = "touches_suspected_gap" in sub.columns
+        has_edge_col = "in_right_truncated_edge" in sub.columns
+        cols["in_gap_or_edge"] = (
+            (sub["touches_suspected_gap"].to_numpy(dtype=bool) if has_gap_col else np.zeros(n, dtype=bool))
+            | (sub["in_right_truncated_edge"].to_numpy(dtype=bool) if has_edge_col else np.zeros(n, dtype=bool))
+        )
         rows = list(cols.itertuples(index=False, name=None))
-        IT_TS, IT_SID, IT_TWR, IT_HAS, IT_NTS, IT_NTW = 0, 1, 2, 3, 4, 5
+        IT_TS, IT_SID, IT_TWR, IT_HAS, IT_NTS, IT_NTW, IT_GAP_EDGE = 0, 1, 2, 3, 4, 5, 6
         state = UserState(recent_maxlen=int(ntc["recent_k"]))
         i = 0
         while i < n:
@@ -459,6 +468,7 @@ def iter_user_queries(df, G, ntc, p_start, p_end, mode, sample_rate=0.0, stats=N
                         "dow": dow,
                         "cold": bool(state.total_known < min_hist),
                         "hist_total": int(state.total_known),
+                        "in_gap_or_edge": bool(r[IT_GAP_EDGE]),
                     }
                     feats = [cand_features(cur, c, ts_i, hour, slot, dow, state, G, ntc)
                              for c in cands]
@@ -534,7 +544,7 @@ def _process_chunk(chunk, G, acc, split_name, models, ranker_model,
 
     rank_rows, rank_meta = [], []
     for q, cands, feats in chunk:
-        key = (q["target"] == q["cur"], q["cold"])
+        key = (q["target"] == q["cur"], q["cold"], q.get("in_gap_or_edge", False))
         scens = scen_cache.get(key)
         if scens is None:
             scens = ["all", ("repeated" if q["target"] == q["cur"] else "changed")]
@@ -542,6 +552,8 @@ def _process_chunk(chunk, G, acc, split_name, models, ranker_model,
                 scens.append("cold")
             if q["target"] in G.catalog:
                 scens.append("known_only")
+            if not q.get("in_gap_or_edge", False):
+                scens.append("excl_gap_edge")
             scen_cache[key] = scens
         for m in models:
             if m == "ranker":
@@ -586,7 +598,7 @@ def train_ranker(df, G, ntc, train_start, train_end):
         y_rows.extend(1.0 if c == q["target"] else 0.0 for c in cands)
         g_rows.append(len(cands))
     if not X_rows:
-        return None, dict(stats), time.time() - t0
+        return None, dict(stats), time.time() - t0, None
     X = np.asarray(X_rows, dtype=np.float32)
     y = np.asarray(y_rows, dtype=np.float32)
     g = np.repeat(np.arange(len(g_rows), dtype=np.int64), g_rows)
@@ -597,11 +609,75 @@ def train_ranker(df, G, ntc, train_start, train_end):
         random_seed=int(rk["random_seed"]), verbose=False, allow_writing_files=False,
     )
     model.fit(Pool(X, label=y, group_id=g, feature_names=FEATURES))
-    return model, dict(stats), time.time() - t0
+    return model, dict(stats), time.time() - t0, X[: min(256, len(X))]
+
+
+def save_ranker_artifacts(
+    model,
+    x_verify: np.ndarray | None,
+    out_dir: str,
+    ntc: dict,
+    split: dict,
+    g_obj: TrainGlobals,
+    seed: int,
+) -> dict:
+    """Сохраняет обученный CatBoostRanker (.cbm), важности признаков, метаданные
+    и проверяет эквивалентность прогнозов до сохранения и после загрузки."""
+    import catboost
+    import sys
+
+    cbm_path = os.path.join(out_dir, "catboost_ranker.cbm")
+    model.save_model(cbm_path)
+
+    reloaded = CatBoostRanker()
+    reloaded.load_model(cbm_path)
+    max_diff = 0.0
+    if x_verify is not None and len(x_verify):
+        p_before = model.predict(x_verify)
+        p_after = reloaded.predict(x_verify)
+        max_diff = float(np.max(np.abs(p_before - p_after)))
+        assert max_diff < 1e-6, f"Несовпадение прогнозов до/после сохранения модели: {max_diff}"
+
+    try:
+        imp_vals = model.get_feature_importance(type="PredictionValuesChange")
+    except (ValueError, RuntimeError, catboost.CatBoostError):
+        imp_vals = np.zeros(len(FEATURES), dtype=float)
+    imp_df = pd.DataFrame({"feature": FEATURES, "importance": [float(v) for v in imp_vals]}).sort_values(
+        "importance", ascending=False
+    )
+    imp_path = os.path.join(out_dir, "feature_importance.csv")
+    imp_df.to_csv(imp_path, index=False)
+
+    meta = {
+        "model_file": "catboost_ranker.cbm",
+        "feature_importance_file": "feature_importance.csv",
+        "features": list(FEATURES),
+        "n_features": len(FEATURES),
+        "seed": seed,
+        "train_catalog_size": int(g_obj.n_catalog),
+        "train_events_total": int(g_obj.total_events),
+        "train_users_count": int(len(g_obj.train_users)),
+        "save_load_max_abs_diff": max_diff,
+        "save_load_verified": bool(max_diff < 1e-6),
+        "library_versions": {
+            "python": sys.version.split()[0],
+            "catboost": catboost.__version__,
+            "numpy": np.__version__,
+            "pandas": pd.__version__,
+        },
+        "split": {k: str(v) for k, v in split.items()},
+        "candidate_config": {k: v for k, v in ntc.items() if k != "ranker"},
+        "ranker_config": dict(ntc["ranker"]),
+        "top_features": imp_df.head(10).to_dict(orient="records"),
+    }
+    meta_path = os.path.join(out_dir, "model_metadata.json")
+    with open(meta_path, "w", encoding="utf-8") as f:
+        json.dump(meta, f, ensure_ascii=False, indent=2, default=str)
+    return meta
 
 
 def run(config_path="configs/default.yaml", sessions_path=None, out_dir=None,
-        sample_users=None, skip_ranker=False, max_eval_queries=None):
+        sample_users=None, skip_ranker=False, max_eval_queries=None, save_model_only=False):
     t_start = time.time()
     cfg = load_config(config_path)
     ntc, paths, split = resolve_cfg(cfg)
@@ -648,12 +724,25 @@ def run(config_path="configs/default.yaml", sessions_path=None, out_dir=None,
     ranker_model = None
     train_seconds = 0.0
     train_stats = {}
+    ranker_meta = None
     if ntc["ranker"].get("enabled", True) and not skip_ranker:
         if _HAVE_CATBOOST:
             train_only_df = df[df["start_ts"] < train_end]
-            ranker_model, train_stats, train_seconds = train_ranker(train_only_df, G, ntc, train_start, train_end)
+            tr_res = train_ranker(train_only_df, G, ntc, train_start, train_end)
+            if len(tr_res) == 4:
+                ranker_model, train_stats, train_seconds, x_verify = tr_res
+            else:
+                ranker_model, train_stats, train_seconds = tr_res
+                x_verify = None
+            if ranker_model is not None:
+                ranker_meta = save_ranker_artifacts(
+                    ranker_model, x_verify, out_dir, ntc, split, G, seed
+                )
         else:
             print("[next_tower] catboost недоступен — остаются только baseline-модели")
+
+    if save_model_only:
+        return {"ranker_trained": ranker_model is not None, "train_seconds": round(train_seconds, 2), "model_metadata": ranker_meta}
 
     models = list(ntc["baselines"])
     if ranker_model is not None:
@@ -777,7 +866,9 @@ def run(config_path="configs/default.yaml", sessions_path=None, out_dir=None,
         "models_evaluated": models,
         "chosen_model": chosen_model,
         "metrics_csv_rows_total": n_after,
-        "artifacts": [p for p in [pred_path, metrics_path] if p],
+        "model_metadata": ranker_meta,
+        "artifacts": [p for p in [pred_path, metrics_path] if p]
+        + ([os.path.join(out_dir, "catboost_ranker.cbm"), os.path.join(out_dir, "feature_importance.csv"), os.path.join(out_dir, "model_metadata.json")] if ranker_meta else []),
     }
     with open(os.path.join(out_dir, "run_manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2, default=str)
@@ -840,10 +931,11 @@ def main(argv=None):
     ap.add_argument("--sample-users", type=int, default=None)
     ap.add_argument("--skip-ranker", action="store_true")
     ap.add_argument("--max-eval-queries", type=int, default=None)
+    ap.add_argument("--save-model-only", action="store_true")
     args = ap.parse_args(argv)
     run(config_path=args.config, sessions_path=args.sessions, out_dir=args.out_dir,
         sample_users=args.sample_users, skip_ranker=args.skip_ranker,
-        max_eval_queries=args.max_eval_queries)
+        max_eval_queries=args.max_eval_queries, save_model_only=args.save_model_only)
 
 
 if __name__ == "__main__":

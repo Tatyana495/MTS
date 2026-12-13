@@ -50,9 +50,26 @@ EXPECTED_RAW_COLS = [
 SOURCE_DEDUP_COLS = ["month", "date", "start_ts", "end_ts", "lat", "lon", "user_id"]
 
 
+def _deep_merge(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    merged = dict(base)
+    for k, v in override.items():
+        if isinstance(v, dict) and isinstance(merged.get(k), dict):
+            merged[k] = _deep_merge(merged[k], v)
+        else:
+            merged[k] = v
+    return merged
+
+
 def load_config(config_path: str | Path) -> dict[str, Any]:
-    with open(config_path, "r", encoding="utf-8") as f:
-        return yaml.safe_load(f)
+    path = Path(config_path)
+    with open(path, encoding="utf-8") as f:
+        cfg = yaml.safe_load(f) or {}
+    extends = cfg.pop("extends", None)
+    if extends:
+        parent_path = (path.parent / extends).resolve()
+        parent_cfg = load_config(parent_path)
+        cfg = _deep_merge(parent_cfg, cfg)
+    return cfg
 
 
 def parse_local_ts(ts_str: str, tz_name: str) -> dt.datetime:

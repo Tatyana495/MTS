@@ -41,7 +41,7 @@ results_anomalies/*.pkl
 Participant1_Report.html
 
 # Временные и локальные каталоги прогонов, атомарные файлы и логи
-results_smoke/
+results_smoke*/
 results_audit_*/
 results_team/
 results_load*/

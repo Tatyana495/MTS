@@ -160,6 +160,12 @@ anomalies:
   transition_alpha: 1.0
   october_split: validation
   alert_budget: 0.01
+  n_estimators: 100
+  max_samples: 2048
+  synthetic_rate: 0.01
+  synthetic_seeds: [42, 101, 202, 303, 404]
+  eval_budgets: [0.005, 0.01, 0.02, 0.05]
+  run_sensitivity: true
   features:
     - is_moved
     - transition_rarity

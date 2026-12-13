@@ -269,7 +269,6 @@ def generate_html_report(root: Path, out_path: Path) -> None:
     res_dir = root / "results_duration"
 
     dq = json.loads((data_dir / "data_quality.json").read_text(encoding="utf-8"))
-    dman = json.loads((data_dir / "data_manifest.json").read_text(encoding="utf-8"))
     mcfg = json.loads((res_dir / "duration_model_config.json").read_text(encoding="utf-8"))
     rman = json.loads((res_dir / "run_manifest.json").read_text(encoding="utf-8"))
     cqr = json.loads((res_dir / "cqr_diagnostics.json").read_text(encoding="utf-8"))
@@ -292,7 +291,6 @@ def generate_html_report(root: Path, out_path: Path) -> None:
         return metrics_df.filter((pl.col("split") == split) & (pl.col("model") == model)).to_dicts()[0]
 
     w_test = get_m("test", winner)
-    w_edge = get_m("test_excl_right_edge", winner)
     bl_test = get_m("test", best_bl)
     gl_test = get_m("test", "Global median")
     gain_bl = (bl_test["MAE"] - w_test["MAE"]) / bl_test["MAE"] * 100.0

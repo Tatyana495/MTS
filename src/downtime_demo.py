@@ -73,15 +73,22 @@ def demo(out, load_dir, data, h=4):
         .sort("tower_id")
     )
     snap.write_parquet(out / "risk_snapshot.parquet")
+    cfg_path = data.parent / "configs" / "default.yaml"
+    gb = {"lat_min": 30.6, "lat_max": 31.9, "lon_min": 120.8, "lon_max": 122.1}
+    if cfg_path.exists():
+        from src.prepare_data import load_config
+
+        gb = load_config(cfg_path).get("data_preparation", {}).get("geo_box", gb)
     vis = snap.filter(
-        pl.col("lat").is_between(30.6, 31.9) & pl.col("lon").is_between(120.8, 122.1)
+        pl.col("lat").is_between(gb["lat_min"], gb["lat_max"])
+        & pl.col("lon").is_between(gb["lon_min"], gb["lon_max"])
     )
     records = []
     for i, r in enumerate(vis.to_dicts()):
         r["name"] = f"T{i + 1:04}"
         del r["tower_id"]
-        r["x"] = round((r.pop("lon") - 120.8) * 500, 1)
-        r["y"] = round((31.9 - r.pop("lat")) * 580, 1)
+        r["x"] = round((r.pop("lon") - gb["lon_min"]) * 500, 1)
+        r["y"] = round((gb["lat_max"] - r.pop("lat")) * 580, 1)
         records.append(
             {k: round(v, 5) if isinstance(v, float) else v for k, v in r.items()}
         )
