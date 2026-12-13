@@ -76,13 +76,13 @@ python -m src.pipeline --config configs/default.yaml --sessions data/sample_sess
 
 ## Участник 3 · Нагрузка
 
-[Методика, запуск и интерфейс для задачи простоев](README_LOAD.md) · [Результаты](reports/load/RESULTS.md)
+[Методика, запуск и интерфейс для задачи простоев](README_TASK_3.md) · [Результаты](reports/load/RESULTS.md)
 
 После подготовки общих таблиц выполните `python -m src.load --config configs/default.yaml`.
 Общий запуск `python -m src.pipeline --config configs/default.yaml` также включает нагрузку.
 
 ## Участник 5. Длительная неактивность и общий запуск
 
-[Методика и команды запуска](README_DOWNTIME.md) · [Презентация](reports/downtime/Shanghai_Telecom.pdf) · [Карта рисков для скачивания](reports/downtime/risk_map.html)
+[Методика и команды запуска](README_TASK_5.md) · [Презентация](reports/downtime/Shanghai_Telecom.pdf) · [Карта рисков для скачивания](reports/downtime/risk_map.html)
 
 После расчёта нагрузки запустите `python -m src.downtime --config configs/default.yaml`. Общая команда `python -m src.pipeline --config configs/default.yaml` обрабатывает также доступные модули команды. Для сверки всех шести задач используйте список подключённых модулей и корневой metrics.csv.
