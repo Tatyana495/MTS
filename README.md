@@ -73,3 +73,16 @@ python -m src.pipeline --config configs/default.yaml --sessions data/sample_sess
 1. Y. Li, A. Zhou, X. Ma, S. Wang, *Profit-aware Edge Server Placement*, IEEE Internet of Things Journal, 2022.
 2. Y. Guo, S. Wang, A. Zhou, J. Xu, J. Yuan, C.-H. Hsu, *User Allocation-aware Edge Cloud Placement in Mobile Edge Computing*, Software: Practice and Experience, 2020.
 3. S. Wang, Y. Guo, N. Zhang, P. Yang, A. Zhou, X. Shen, *Delay-aware Microservice Coordination in Mobile Edge Computing: A Reinforcement Learning Approach*, IEEE Transactions on Mobile Computing, 2021.
+
+## Участник 3 · Нагрузка
+
+[Методика, запуск и интерфейс для задачи простоев](README_LOAD.md) · [Результаты](reports/load/RESULTS.md)
+
+После подготовки общих таблиц выполните `python -m src.load --config configs/default.yaml`.
+Общий запуск `python -m src.pipeline --config configs/default.yaml` также включает нагрузку.
+
+## Участник 5. Длительная неактивность и общий запуск
+
+[Методика и команды запуска](README_DOWNTIME.md) · [Презентация](reports/downtime/Shanghai_Telecom.pdf) · [Карта рисков для скачивания](reports/downtime/risk_map.html) · [Выступление](reports/downtime/DEFENSE.md)
+
+После расчёта нагрузки запустите `python -m src.downtime --config configs/default.yaml`. Общая команда `python -m src.pipeline --config configs/default.yaml` обрабатывает также доступные модули команды. Для сверки всех шести задач используйте список подключённых модулей и корневой metrics.csv.

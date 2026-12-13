@@ -1,0 +1,139 @@
+{
+  "towers": 3042,
+  "bins": 17568,
+  "episodes": 1417870,
+  "left": 2818,
+  "right": 5203,
+  "censored": 7874,
+  "unknown_bins": 1325889,
+  "seed": 42,
+  "training": {
+    "early": {
+      "candidates": 6429994,
+      "unknown": 4134,
+      "sample": 350000
+    },
+    "post15": {
+      "candidates": 731962,
+      "unknown": 116,
+      "excluded_regression": 2398,
+      "sample": 350000,
+      "sample_complete": 348891
+    }
+  },
+  "evaluation": {
+    "validation_early": {
+      "rows": 1920353,
+      "unknown": 8548,
+      "positives": 394765,
+      "precision": 0.5733501621501793,
+      "recall": 0.40620115765075426,
+      "F1": 0.4755146461381523,
+      "event_precision": 0.5575292940920089,
+      "event_recall": 0.7273098370813136,
+      "event_F1": 0.6312020395639989,
+      "false_per_tower_day": 0.8667828342846353,
+      "alerts": 178961,
+      "unscored_alerts": 1160,
+      "true_events": 99776,
+      "eligible_events": 137185,
+      "false_alerts": 79185,
+      "tower_days": 91355.0625,
+      "median_lead_min": 0.0,
+      "share_before_start": 0.4167334830019243
+    },
+    "validation_post15": {
+      "rows": 226765,
+      "unknown": 658,
+      "positives": 137535,
+      "precision": 0.6564456665018948,
+      "recall": 0.9269422328861744,
+      "F1": 0.7685889378223504,
+      "event_precision": 0.6564456665018948,
+      "event_recall": 0.9269422328861744,
+      "event_F1": 0.7685889378223504,
+      "false_per_tower_day": 0.7303481402576896,
+      "alerts": 194208,
+      "unscored_alerts": 580,
+      "true_events": 127487,
+      "eligible_events": 137535,
+      "false_alerts": 66721,
+      "tower_days": 91355.0625,
+      "excluded_regression": 4476
+    },
+    "test_early": {
+      "rows": 1933027,
+      "unknown": 5624,
+      "positives": 395330,
+      "precision": 0.5844303067987079,
+      "recall": 0.3899198138264235,
+      "F1": 0.4677598977978595,
+      "event_precision": 0.567057747628336,
+      "event_recall": 0.7177184217081068,
+      "event_F1": 0.6335543908093549,
+      "false_per_tower_day": 0.8230546408853457,
+      "alerts": 172769,
+      "unscored_alerts": 557,
+      "true_events": 97970,
+      "eligible_events": 136502,
+      "false_alerts": 74799,
+      "tower_days": 90879.75,
+      "median_lead_min": 0.0,
+      "share_before_start": 0.39904052260896195
+    },
+    "test_post15": {
+      "rows": 217820,
+      "unknown": 234,
+      "positives": 136651,
+      "precision": 0.6703754776366067,
+      "recall": 0.9320824582330169,
+      "F1": 0.7798585025516687,
+      "event_precision": 0.6703754776366067,
+      "event_recall": 0.9320824582330169,
+      "event_F1": 0.7798585025516687,
+      "false_per_tower_day": 0.6891304168420358,
+      "alerts": 189998,
+      "unscored_alerts": 219,
+      "true_events": 127370,
+      "eligible_events": 136651,
+      "false_alerts": 62628,
+      "tower_days": 90879.75,
+      "excluded_regression": 2148
+    }
+  },
+  "selection": {
+    "early": {
+      "classifier": "history",
+      "rules": {
+        "seasonal": [
+          0.15,
+          0.0,
+          0.0
+        ],
+        "history": [
+          0.4,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    "post15": {
+      "classifier": "history",
+      "rules": {
+        "seasonal": [
+          0.4,
+          0.0,
+          0.0
+        ],
+        "history": [
+          0.4,
+          0.0,
+          0.0
+        ]
+      },
+      "regressor": "CatBoostMAE"
+    }
+  },
+  "seconds": 37.838183385999855,
+  "rss_finish_mb": 1487.28515625
+}

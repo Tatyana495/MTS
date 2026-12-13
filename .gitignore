@@ -39,3 +39,13 @@ results_smoke/
 results_audit_*/
 *.tmp.*
 *.log
+
+# Participant 3
+results_load*/
+*.cbm
+
+# Local runs and derived tables
+results_team/
+results_downtime*/
+/metrics.csv
+*.parquet
