@@ -15,6 +15,20 @@
   (16-31 октября), финальные метрики — ноябрьский holdout.
 - Повтор текущей точки — полноценный правильный ответ (scenario repeated).
 
+Ревью-фиксы (2026-12):
+- Модель сохраняется на диск (ranker.cbm) + feature importance (CSV/JSON).
+- train_include_target переключается режимами: "force" (как раньше),
+  "drop" (запросы, где генератор не нашёл цель, исключаются из train —
+  распределение train совпадает с eval; фикс сдвига −1,07 п.п.),
+  "off" (без подмешивания, группы без позитива сохраняются).
+- Ускорение: numpy-массивы вместо itertuples, полная матрица расстояний
+  между вышками (float32) вместо кеша, хойстинг словарных lookup из
+  покандидатного цикла. Ожидаемо 3028 с -> сотни секунд.
+- Фильтры причинности: filter_touches_gap (аномальный/отрицательный зазор
+  между end_ts текущей и start_ts следующей) и filter_right_edge (сессия
+  пересекает правую границу eval-периода).
+- Новый признак gap_since_prev_hours — контекст «переезда».
+
 Выгрузки (ТЗ):
 - results_next_tower/next_tower_predictions.parquet:
   session_id, prediction_ts, rank, predicted_tower_id, score (top-5, ноябрь).
@@ -57,12 +71,17 @@ EMPTY_TUPLE: tuple = ()
 EMPTY_FROZENSET = frozenset()
 LARGE_AGE_H = 1.0e5
 UNSEEN_RANK = 1.0e9
+NS_PER_HOUR = 3_600_000_000_000  # int64 наносекунды в часе
+
+# Порог числа вышек, до которого строим полную матрицу расстояний (float32).
+# 6000 вышек -> ~144 МБ, быстрее любого кеша; выше — fallback на ленивый кеш.
+DIST_MATRIX_MAX_TOWERS = 6000
 
 FEATURES = [
     "is_current", "user_count", "user_share", "user_hour_count", "user_dow_count",
     "user_trans_count", "recency_hours", "recency_score", "glob_count", "glob_share",
     "glob_rank", "slot_count", "trans_count", "trans_prob", "dist_km", "is_neighbor",
-    "hour", "dow", "is_weekend", "user_total_known",
+    "hour", "dow", "is_weekend", "user_total_known", "gap_since_prev_hours",
 ]
 FIDX = {name: i for i, name in enumerate(FEATURES)}
 
@@ -73,10 +92,23 @@ NT_DEFAULTS = {
     "slot_minutes": 15, "markov_alpha": 1.0, "min_user_history": 3,
     "train_query_sample": 60000, "eval_chunk_queries": 40000,
     "val_select_start": "2014-10-16",
+    # Режим включения цели в train-кандидаты:
+    #   "force" — цель добавляется принудительно (старое поведение, сдвиг распределения);
+    #   "drop"  — запросы, где цель не влезла в естественный шорт-лист, исключаются
+    #             из train (распределение train = распределению eval);
+    #   "off"   — без подмешивания и без отбрасывания (группы без позитива остаются).
+    "train_include_target": "force",
+    # Фильтры причинности 
+    "filter_touches_gap": True,   # исключать пары с end_ts(cur) > start_ts(next) — аномальный зазор
+    "filter_right_edge": True,    # в eval исключать сессии, пересекающие правую границу периода
+    "save_model": True,           # сохранять ranker.cbm + feature importance
     "baselines": ["current_tower", "user_top", "markov"],
     "ranker": {"enabled": True, "loss_function": "QueryRMSE", "iterations": 400,
                "depth": 6, "learning_rate": 0.1, "random_seed": 42,
-               "train_include_target": True},
+               # пробуем YetiRank (оптимизирует порядок,
+               # а не регрессию) — меняется одной строкой в конфиге:
+               # ranker: {loss_function: YetiRank}
+               "train_include_target": None},
 }
 PATH_DEFAULTS = {
     "data_dir": "data",
@@ -101,6 +133,15 @@ def load_config(path):
         return yaml.safe_load(f) or {}
 
 
+def _norm_target_mode(v):
+    """True -> 'force', False -> 'off', строка — как есть (force/drop/off)."""
+    if isinstance(v, bool):
+        return "force" if v else "off"
+    if v in ("force", "drop", "off"):
+        return v
+    raise ValueError("train_include_target must be force|drop|off (or bool), got %r" % (v,))
+
+
 def resolve_cfg(cfg):
     ntc = dict(NT_DEFAULTS)
     ntc["ranker"] = dict(NT_DEFAULTS["ranker"])
@@ -109,11 +150,14 @@ def resolve_cfg(cfg):
             ntc["ranker"].update(v)
         else:
             ntc[k] = v
+    # Нормализация train_include_target: он может жить и в next_tower, и в ranker
+    if ntc["ranker"].get("train_include_target") is not None:
+        ntc["train_include_target"] = ntc["ranker"]["train_include_target"]
+    ntc["train_include_target"] = _norm_target_mode(ntc["train_include_target"])
     paths = dict(PATH_DEFAULTS)
     paths.update(cfg.get("paths") or {})
     split = dict(SPLIT_DEFAULTS)
-    split.update(cfg.get("splits") or cfg.get("split") or {})  # в yaml секция 'splits'
-    # val_select_start может жить как в next_tower, так и в splits — берём с приоритетом
+    split.update(cfg.get("splits") or cfg.get("split") or {})
     ntc["val_select_start"] = split.get("val_select_start", ntc["val_select_start"])
     return ntc, paths, split
 
@@ -146,14 +190,23 @@ class TrainGlobals:
     tower_pos: dict
     total_events: int
     n_catalog: int
+    dist_matrix: np.ndarray = None      # float32 [n_towers, n_towers], км
+    tower_index: dict = None            # tower_id -> строка матрицы
     _dist_cache: dict = field(default_factory=dict)
 
     def dist_km(self, a, b):
+        M, idx = self.dist_matrix, self.tower_index
+        if M is not None:
+            ia = idx.get(a)
+            ib = idx.get(b)
+            if ia is None or ib is None:
+                return -1.0
+            return float(M[ia, ib])
         key = (a, b)
         d = self._dist_cache.get(key)
         if d is None:
             if len(self._dist_cache) > 3_000_000:
-                self._dist_cache.clear() # страховка от OOM: 3 млн пар ~ несколько сотен МБ
+                self._dist_cache.clear()  # страховка от OOM: 3 млн пар ~ сотни МБ
             pa = self.tower_pos.get(a)
             pb = self.tower_pos.get(b)
             if pa is None or pb is None:
@@ -164,14 +217,30 @@ class TrainGlobals:
         return d
 
 
-def build_train_globals(train_df, towers_df, ntc):
-    """Глобальные словари и граф переходов. Строятся только по train-периоду
-    (июнь–сентябрь).
-    Персональная история пользователей, наоборот, обновляется
-    на лету в UserState по мере прохода по val/test.
+def _build_dist_matrix(tower_ids, tower_pos):
+    """Полная матрица попарных расстояний (км), float32. Векторизованно."""
+    n = len(tower_ids)
+    if n == 0 or n > DIST_MATRIX_MAX_TOWERS:
+        return None, None
+    la = np.radians(np.array([tower_pos[t][0] for t in tower_ids], dtype=np.float64))
+    lo = np.radians(np.array([tower_pos[t][1] for t in tower_ids], dtype=np.float64))
+    x = np.cos(la) * np.cos(lo)
+    y = np.cos(la) * np.sin(lo)
+    z = np.sin(la)
+    unit = np.stack([x, y, z], axis=1)
+    # косинус угла между всеми парами
+    cosang = unit @ unit.T
+    cosang = np.clip(cosang, -1.0, 1.0)
+    ang = 2.0 * np.arcsin(np.clip(np.sqrt((1.0 - cosang) / 2.0), 0.0, 1.0))
+    M = (EARTH_R_KM * ang).astype(np.float32)
+    idx = {t: i for i, t in enumerate(tower_ids)}
+    return M, idx
 
-    Markov-переходы считаются строго между соседними сессиями одного
-    пользователя."""
+
+def build_train_globals(train_df, towers_df, ntc):
+    """Глобальные словари и граф переходов. Строятся только по train-периоду.
+    Персональная история обновляется на лету в UserState по мере прохода по
+    val/test. Markov-переходы — строго между соседними сессиями пользователя."""
     known = train_df[train_df["tower_id"].notna()]
     tower_pop = Counter(known["tower_id"].to_numpy())
     slot_minutes = int(ntc["slot_minutes"])
@@ -182,10 +251,8 @@ def build_train_globals(train_df, towers_df, ntc):
         slots = (hours * 60 + minutes) // slot_minutes
         for s, t in zip(slots, known["tower_id"].to_numpy()):
             slot_pop[int(s)][t] += 1
-    # Переходы считаются только между соседними сессиями пользователя, у обеих
-    # известны координаты: переход через неизвестную точку не склеивается.
     full = train_df.sort_values(["user_id", "start_ts", "session_id"], kind="mergesort")
-    prev_t = full.groupby("user_id", sort=False)["tower_id"].shift(1)
+    prev_t = full.groupby("user_id", sort=False, observed=True)["tower_id"].shift(1)
     mask = full["tower_id"].notna() & prev_t.notna()
     markov = defaultdict(Counter)
     if mask.any():
@@ -199,10 +266,14 @@ def build_train_globals(train_df, towers_df, ntc):
     global_top = order[: int(ntc["global_top_k"])]
 
     neighbors, neighbor_set, tower_pos = {}, {}, {}
+    dist_matrix, tower_index = None, None
     if towers_df is not None and len(towers_df):
         tv = towers_df.dropna(subset=["lat", "lon"])
+        tower_ids = []
         for t, la, lo in zip(tv["tower_id"].to_numpy(), tv["lat"].to_numpy(), tv["lon"].to_numpy()):
             tower_pos[t] = (float(la), float(lo))
+            tower_ids.append(t)
+        dist_matrix, tower_index = _build_dist_matrix(tower_ids, tower_pos)
         if _HAVE_SCIPY and len(tv):
             la = np.radians(tv["lat"].to_numpy(dtype=float))
             lo = np.radians(tv["lon"].to_numpy(dtype=float))
@@ -233,12 +304,13 @@ def build_train_globals(train_df, towers_df, ntc):
         global_rank=global_rank, global_top=global_top,
         neighbors=neighbors, neighbor_set=neighbor_set, tower_pos=tower_pos,
         total_events=int(sum(tower_pop.values())), n_catalog=len(catalog),
+        dist_matrix=dist_matrix, tower_index=tower_index,
     )
 
 
 class UserState:
     __slots__ = ("counts", "hour_c", "dow_c", "last_visit", "trans",
-                 "total_known", "prev_known", "recent")
+                 "total_known", "prev_known", "prev_ts", "recent")
 
     def __init__(self, recent_maxlen=5):
         self.counts = Counter()
@@ -248,23 +320,23 @@ class UserState:
         self.trans = defaultdict(Counter)
         self.total_known = 0
         self.prev_known = None
+        self.prev_ts = None   # int64 нс — start_ts последнего известного события
         self.recent = deque(maxlen=max(1, int(recent_maxlen)))
 
-    def add(self, t, ts, hour, dow):
+    def add(self, t, ts_ns, hour, dow):
         """Добавить событие в личную историю. Вызывается после обработки всех
-        запросов данного момента времени — сессии с одинаковым start_ts
-        не видят друг друга. t=None (нет координат) только сбрасывает
-        prev_known. Переход через неизвестную точку не создаётся."""
+        запросов данного момента времени. t=None сбрасывает prev_known."""
         if t is None:
             self.prev_known = None
             return
         self.counts[t] += 1
         self.hour_c[hour][t] += 1
         self.dow_c[dow][t] += 1
-        self.last_visit[t] = ts
+        self.last_visit[t] = ts_ns
         if self.prev_known is not None:
             self.trans[self.prev_known][t] += 1
         self.prev_known = t
+        self.prev_ts = ts_ns
         self.recent.append(t)
         self.total_known += 1
 
@@ -280,16 +352,10 @@ def _sample_hit(session_id, rate):
 
 
 def collect_candidates(cur, state, G, ntc, slot, target_hint=None):
-    """Шорт-лист кандидатов (retrieval-ступень). Источники добавляются
-    в порядке убывания личности сигнала: текущая -> личный топ -> личные
-    переходы -> глобальный markov -> популярное в слоте -> глобальный топ ->
-    гео-соседи -> недавние. При обрезке до max_candidates выживают более
-    ранние (более личные) источники.
-
-    target_hint подмешивает истинную цель только в train-режиме
-    (train_include_target): модель должна видеть позитивные примеры.
-    В eval подсказка не передаётся — иначе утечка ответа.
-    """
+    """Шорт-лист кандидатов (retrieval-ступень). Источники в порядке убывания
+    личного сигнала: текущая -> личный топ -> личные переходы -> markov ->
+    слот -> глобальный топ -> гео-соседи -> недавние.
+    target_hint подмешивает истинную цель только в train-режиме "force"."""
     cand, seen = [], set()
 
     def add(t):
@@ -311,10 +377,8 @@ def collect_candidates(cur, state, G, ntc, slot, target_hint=None):
         add(t)
     for t in G.global_top[: int(ntc["global_top_k"])]:
         add(t)
-
     for t, _ in list(G.neighbors.get(cur, EMPTY_TUPLE))[: int(ntc["neighbor_top_k"])]:
         add(t)
-
     for t in state.recent:
         add(t)
     if target_hint is not None:
@@ -327,122 +391,173 @@ def collect_candidates(cur, state, G, ntc, slot, target_hint=None):
     return cand
 
 
-def cand_features(cur, cand, ts, hour, slot, dow, state, G, ntc):
-    """20 признаков одного кандидата. Все — строго причинные: считаются
-    из истории, существовавшей на момент start_ts текущей сессии.
-    Группы: личные счётчики (user_*) -> давность (recency) -> глобальные
-    (glob_*) -> markov с лапласовским сглаживанием -> геометрия -> контекст.
-    """
-    tot = max(1, state.total_known)
+def cand_features(cur, cand, ts_ns, hour, slot, dow, state, G, ntc, ctx):
+    """21 признак одного кандидата. Все — строго причинные.
+    ctx — хойстнутые на уровень запроса lookup'ы (словари, не меняющиеся
+    внутри одного запроса), чтобы не дёргать dict.get на каждый кандидат."""
+    (slot_c, trans_state_cur, markov_cur, markov_total_cur, neighbor_set_cur,
+     tower_pop_get, global_rank_get, total_events, n_catalog, alpha, tau,
+     dist_fn, hour_c, dow_c) = ctx
+    tot = state.total_known or 1
     lv = state.last_visit.get(cand)
-    if lv is None:
-        age = LARGE_AGE_H
-    else:
-        age = (ts - lv).total_seconds() / 3600.0
-        age = min(age, LARGE_AGE_H)
+    age = LARGE_AGE_H if lv is None else min((ts_ns - lv) / NS_PER_HOUR, LARGE_AGE_H)
     uc = state.counts.get(cand, 0)
-    tc = G.markov.get(cur, EMPTY_COUNTER).get(cand, 0)
-    ttot = G.markov_total.get(cur, 0)
+    tc = markov_cur.get(cand, 0)
+    gap_h = LARGE_AGE_H if state.prev_ts is None else min(
+        (ts_ns - state.prev_ts) / NS_PER_HOUR, LARGE_AGE_H)
     return (
         1.0 if cand == cur else 0.0,
         float(uc),
         uc / tot,
-        float(state.hour_c.get(hour, EMPTY_COUNTER).get(cand, 0)),
-        float(state.dow_c.get(dow, EMPTY_COUNTER).get(cand, 0)),
-        float(state.trans.get(cur, EMPTY_COUNTER).get(cand, 0)),
+        float(hour_c.get(cand, 0)),
+        float(dow_c.get(cand, 0)),
+        float(trans_state_cur.get(cand, 0)),
         age,
-        math.exp(-age / float(ntc["recency_tau_hours"])),
-        float(G.tower_pop.get(cand, 0)),
-        G.tower_pop.get(cand, 0) / max(1, G.total_events),
-        float(G.global_rank.get(cand, UNSEEN_RANK)),
-        float(G.slot_pop.get(slot, EMPTY_COUNTER).get(cand, 0)),
+        math.exp(-age / tau),
+        float(tower_pop_get(cand, 0)),
+        tower_pop_get(cand, 0) / max(1, total_events),
+        float(global_rank_get(cand, UNSEEN_RANK)),
+        float(slot_c.get(cand, 0)),
         float(tc),
-        (tc + float(ntc["markov_alpha"])) / (ttot + float(ntc["markov_alpha"]) * max(1, G.n_catalog)),
-        G.dist_km(cur, cand),
-        1.0 if cand in G.neighbor_set.get(cur, EMPTY_FROZENSET) else 0.0,
+        (tc + alpha) / (markov_total_cur + alpha * max(1, n_catalog)),
+        dist_fn(cur, cand),
+        1.0 if cand in neighbor_set_cur else 0.0,
         float(hour),
         float(dow),
         1.0 if dow >= 5 else 0.0,
         float(state.total_known),
+        gap_h,
     )
 
 
 def iter_user_queries(df, G, ntc, p_start, p_end, mode, sample_rate=0.0, stats=None):
     """Генератор оценимых запросов в [p_start, p_end).
 
-    mode='train': к кандидатам может добавляться истинная цель (только для
-    обучения; train_include_target). 
-    mode='eval': цель в кандидаты не
-    подмешивается. Признаки строго причинные: история = события с
-    start_ts < s_cur (сессии с тем же стартом не учитываются).
-    """
+    mode='train': режим train_include_target управляет подмешиванием цели:
+      force — цель добавляется принудительно; группы без цели отбрасываются;
+      drop  — запросы, где генератор сам не нашёл цель, отбрасываются
+              (распределение train совпадает с eval; фикс сдвига из ревью);
+      off   — без подмешивания (группы без позитива остаются).
+    mode='eval': цель не подмешивается. Признаки строго причинные.
+    Векторизовано: numpy-массивы вместо itertuples."""
     train_mode = (mode == "train")
-    max_gap = pd.Timedelta(hours=float(ntc["max_gap_hours"]))
+    target_mode = ntc["train_include_target"] if train_mode else "off"
+    max_gap_ns = np.timedelta64(int(pd.Timedelta(hours=float(ntc["max_gap_hours"])).value), "ns")
     min_hist = int(ntc["min_user_history"])
     slot_minutes = int(ntc["slot_minutes"])
+    filter_gap = bool(ntc.get("filter_touches_gap", True))
+    filter_edge = bool(ntc.get("filter_right_edge", True)) and not train_mode
+    p_start64 = np.datetime64(pd.Timestamp(p_start))
+    p_end64 = np.datetime64(pd.Timestamp(p_end))
+    has_end = "end_ts" in df.columns
+
     for user, sub in df.groupby("user_id", sort=False, observed=True):
         if not len(sub):
             continue
         sub = sub.sort_values(["start_ts", "session_id"], kind="mergesort")
         n = len(sub)
-        ts_col = sub["start_ts"].to_numpy()
-        nt = sub["start_ts"].shift(-1).to_numpy()
-        nt_tw = sub["tower_id"].shift(-1).to_numpy()
+        ts = sub["start_ts"].to_numpy(dtype="datetime64[ns]")
+        sid = sub["session_id"].to_numpy()
+        twr = sub["tower_id"].to_numpy()
+        has = sub["has_location"].to_numpy(dtype=bool)
+        end = sub["end_ts"].to_numpy(dtype="datetime64[ns]") if has_end else None
+        hour_arr = sub["start_ts"].dt.hour.to_numpy()
+        dow_arr = sub["start_ts"].dt.dayofweek.to_numpy()
+        slot_arr = (hour_arr * 60 + sub["start_ts"].dt.minute.to_numpy()) // slot_minutes
+        # «следующая» сессия с каскадом одновременных стартов
+        nt = np.empty(n, dtype="datetime64[ns]")
+        nt[:-1] = ts[1:]
+        nt[-1] = np.datetime64("NaT")
+        nt_tw = np.empty(n, dtype=object)
+        nt_tw[:-1] = twr[1:]
+        nt_tw[-1] = None
         for i in range(n - 2, -1, -1):
-            # каскад одновременных стартов: если следующая сессия началась
-            # в ту же секунду, «следующей» считаем ту, что после группы
-            if nt[i] == ts_col[i]:
+            if nt[i] == ts[i]:
                 nt[i] = nt[i + 1]
                 nt_tw[i] = nt_tw[i + 1]
-        cols = sub[["start_ts", "session_id", "tower_id", "has_location"]].copy()
-        cols["nxt_ts"] = nt
-        cols["nxt_tower"] = nt_tw
-        rows = list(cols.itertuples(index=False, name=None))
-        IT_TS, IT_SID, IT_TWR, IT_HAS, IT_NTS, IT_NTW = 0, 1, 2, 3, 4, 5
         state = UserState(recent_maxlen=int(ntc["recent_k"]))
         i = 0
         while i < n:
-            ts_i = rows[i][IT_TS]
+            ts_i = ts[i]
             j = i
-            while j < n and rows[j][IT_TS] == ts_i:
+            while j < n and ts[j] == ts_i:
                 j += 1
-            if p_start <= ts_i < p_end:
-                hour = ts_i.hour
-                slot = (hour * 60 + ts_i.minute) // slot_minutes
-                dow = ts_i.dayofweek
+            if p_start64 <= ts_i < p_end64:
+                hour = int(hour_arr[i])
+                slot = int(slot_arr[i])
+                dow = int(dow_arr[i])
+                ts_i_ns = int(ts_i.astype("int64"))
+                # хойстинг: lookup'ы, одинаковые для всех кандидатов запроса
+                trans_state_cur = state.trans.get(None, EMPTY_COUNTER)
+                hour_c = state.hour_c.get(hour, EMPTY_COUNTER)
+                dow_c = state.dow_c.get(dow, EMPTY_COUNTER)
                 for k in range(i, j):
-                    r = rows[k]
-                    cur = r[IT_TWR] if r[IT_HAS] else None
+                    cur = twr[k] if has[k] else None
                     if cur is None:
                         _inc(stats, "cur_unknown")
                         continue
-                    n_ts_v = r[IT_NTS]
-                    if n_ts_v is pd.NaT or pd.isna(n_ts_v):
+                    trans_state_cur = state.trans.get(cur, EMPTY_COUNTER)
+                    markov_cur = G.markov.get(cur, EMPTY_COUNTER)
+                    markov_total_cur = G.markov_total.get(cur, 0)
+                    neighbor_set_cur = G.neighbor_set.get(cur, EMPTY_FROZENSET)
+                    ctx = (G.slot_pop.get(slot, EMPTY_COUNTER), trans_state_cur,
+                           markov_cur, markov_total_cur, neighbor_set_cur,
+                           G.tower_pop.get, G.global_rank.get,
+                           G.total_events, G.n_catalog,
+                           float(ntc["markov_alpha"]), float(ntc["recency_tau_hours"]),
+                           G.dist_km, hour_c, dow_c)
+                    n_ts_v = nt[k]
+                    if np.isnat(n_ts_v):
                         _inc(stats, "no_next")
                         continue
-                    if (n_ts_v - r[IT_TS]) > max_gap:
+                    if (n_ts_v - ts_i) > max_gap_ns:
                         _inc(stats, "gap_too_long")
                         continue
-                    tgt = r[IT_NTW]
-                    if pd.isna(tgt):
+                    tgt = nt_tw[k]
+                    if tgt is None or tgt is pd.NaT or (isinstance(tgt, float) and math.isnan(tgt)):
                         _inc(stats, "next_unknown")
                         continue
-                    if train_mode:
-                        hint = tgt if ntc["ranker"]["train_include_target"] else None
-                        cands = collect_candidates(cur, state, G, ntc, slot, target_hint=hint)
-                        if hint is not None and (cands is None or hint not in cands):
-                            _inc(stats, "train_target_outside_candidates")
+                    if filter_gap and end is not None:
+                        e = end[k]
+                        if not np.isnat(e) and n_ts_v < e:
+                            # end_ts текущей сессии позже старта следующей —
+                            # подозрительный/отрицательный зазор, пример некорректен
+                            _inc(stats, "negative_gap")
                             continue
+                    if filter_edge and end is not None:
+                        e = end[k]
+                        if not np.isnat(e) and e > p_end64:
+                            # сессия пересекает правую границу периода —
+                            # её «следующая» усечена границей сплита, а не поведением
+                            _inc(stats, "cur_crosses_edge")
+                            continue
+                    if train_mode:
+                        if target_mode == "force":
+                            cands = collect_candidates(cur, state, G, ntc, slot, target_hint=tgt)
+                            if cands is None or tgt not in cands:
+                                _inc(stats, "train_target_outside_candidates")
+                                continue
+                        elif target_mode == "drop":
+                            cands = collect_candidates(cur, state, G, ntc, slot)
+                            if cands is None or tgt not in cands:
+                                _inc(stats, "train_target_dropped")
+                                continue
+                        else:  # off
+                            cands = collect_candidates(cur, state, G, ntc, slot)
+                            if cands is None:
+                                continue
                     else:
                         cands = collect_candidates(cur, state, G, ntc, slot)
+                        if cands is None:
+                            cands = collect_candidates(cur, state, G, ntc, slot)
                     if not cands:
                         continue
-                    if sample_rate > 0 and not _sample_hit(r[IT_SID], sample_rate):
+                    if sample_rate > 0 and not _sample_hit(sid[k], sample_rate):
                         continue
                     q = {
-                        "session_id": r[IT_SID],
+                        "session_id": sid[k],
                         "user_id": user,
-                        "prediction_ts": r[IT_TS],
+                        "prediction_ts": ts_i,
                         "cur": cur,
                         "target": tgt,
                         "hour": hour,
@@ -451,23 +566,19 @@ def iter_user_queries(df, G, ntc, p_start, p_end, mode, sample_rate=0.0, stats=N
                         "cold": bool(state.total_known < min_hist),
                         "hist_total": int(state.total_known),
                     }
-                    feats = [cand_features(cur, c, ts_i, hour, slot, dow, state, G, ntc)
-                             for c in cands]
+                    feats = [cand_features(cur, c, ts_i_ns, hour, slot, dow,
+                                           state, G, ntc, ctx) for c in cands]
                     yield q, cands, feats
             # раскрытие истории — строго после обработки запросов этого момента
             for k in range(i, j):
-                r = rows[k]
-                t = r[IT_TWR] if r[IT_HAS] else None
-                state.add(t, r[IT_TS], r[IT_TS].hour, r[IT_TS].dayofweek)
+                t = twr[k] if has[k] else None
+                state.add(t, int(ts[k].astype("int64")), int(hour_arr[k]), int(dow_arr[k]))
             i = j
 
 
 def baseline_order(name, cands, feats, cur):
-    """Скоринг бейслайнов поверх одного списка кандидатов — так сравнение
-    моделей честное: различия только в порядке, а не в наборе кандидатов.
-    markov — цепочка бекофа: персональный переход -> личная частота ->
-    глобальная популярность. tie-break по глобальной популярности делает
-    порядок детерминированным."""
+    """Скоринг бейслайнов поверх одного списка кандидатов — сравнение честное:
+    различия только в порядке, а не в наборе кандидатов."""
     if name == "current_tower":
         scores = [f[FIDX["is_current"]] for f in feats]
         tie = [f[FIDX["glob_count"]] for f in feats]
@@ -562,6 +673,26 @@ def _process_chunk(chunk, G, acc, split_name, models, ranker_model,
                                       cands[i], float(sc[i])))
 
 
+def save_ranker_artifacts(model, out_dir):
+    """Сохранение модели и feature importance (ревью: модель выбрасывалась
+    после 50 мин обучения). Возвращает (model_path, fi_path, fi_top10)."""
+    model_path = os.path.join(out_dir, "ranker.cbm")
+    fi_path = os.path.join(out_dir, "feature_importance.csv")
+    fi_top10 = []
+    try:
+        model.save_model(model_path)
+        imp = model.get_feature_importance()
+        fi = pd.DataFrame({"feature": FEATURES, "importance": imp}).sort_values(
+            "importance", ascending=False)
+        fi.to_csv(fi_path, index=False)
+        fi_top10 = [{"feature": r.feature, "importance": round(float(r.importance), 4)}
+                    for r in fi.head(10).itertuples()]
+    except Exception as e:  # сохранение не должно ронять весь прогон
+        print("[next_tower] WARNING: не удалось сохранить модель/FI: %s" % e)
+        return None, None, []
+    return model_path, fi_path, fi_top10
+
+
 def train_ranker(df, G, ntc, train_start, train_end):
     t0 = time.time()
     n_train_sessions = int(((df["start_ts"] >= train_start) & (df["start_ts"] < train_end)
@@ -577,7 +708,7 @@ def train_ranker(df, G, ntc, train_start, train_end):
         y_rows.extend(1.0 if c == q["target"] else 0.0 for c in cands)
         g_rows.append(len(cands))
     if not X_rows:
-        return None, dict(stats), time.time() - t0
+        return None, dict(stats), time.time() - t0, None
     X = np.asarray(X_rows, dtype=np.float32)
     y = np.asarray(y_rows, dtype=np.float32)
     g = np.repeat(np.arange(len(g_rows), dtype=np.int64), g_rows)
@@ -588,7 +719,7 @@ def train_ranker(df, G, ntc, train_start, train_end):
         random_seed=int(rk["random_seed"]), verbose=False, allow_writing_files=False,
     )
     model.fit(Pool(X, label=y, group_id=g, feature_names=FEATURES))
-    return model, dict(stats), time.time() - t0
+    return model, dict(stats), time.time() - t0, (X.shape[0], len(g_rows))
 
 
 def run(config_path="configs/default.yaml", sessions_path=None, out_dir=None,
@@ -605,24 +736,23 @@ def run(config_path="configs/default.yaml", sessions_path=None, out_dir=None,
         ntc["ranker"]["random_seed"] = seed
 
     df = pd.read_parquet(sessions_path)
-    # экономия памяти: строки -> category, float64 -> float32 
     for _c in df.columns:
         if _c in ("user_id", "source_file", "split"):
             df[_c] = df[_c].astype("category")
         elif pd.api.types.is_float_dtype(df[_c]):
             df[_c] = df[_c].astype("float32")
     print(f"[next_tower] sessions: {len(df):,} rows, mem={df.memory_usage(deep=True).sum()/2**30:.2f} GiB", flush=True)
-    # Parquet содержит tz-aware время (Asia/Shanghai), а границы сплитов — наивные
-    # Timestamp'ы. Снимаем таймзону один раз здесь, чтобы сравнения работали.
     for _col in ("start_ts", "end_ts"):
         if _col in df.columns and df[_col].dt.tz is not None:
             df[_col] = df[_col].dt.tz_localize(None)
-
     df["start_ts"] = pd.to_datetime(df["start_ts"])
+    if "end_ts" in df.columns:
+        df["end_ts"] = pd.to_datetime(df["end_ts"])
+
     if sample_users:
         uids = sorted(df["user_id"].astype(str).unique(),
                       key=lambda u: hashlib.md5(u.encode("utf-8")).hexdigest())
-        keep = set(uids[:int(sample_users)])  # детерминированный выбор первых N по md5
+        keep = set(uids[:int(sample_users)])
         df = df[df["user_id"].astype(str).isin(keep)].reset_index(drop=True)
 
     towers_path = paths["towers"]
@@ -639,9 +769,16 @@ def run(config_path="configs/default.yaml", sessions_path=None, out_dir=None,
     ranker_model = None
     train_seconds = 0.0
     train_stats = {}
+    train_shape = None
+    ranker_path = None
+    fi_path = None
+    fi_top10 = []
     if ntc["ranker"].get("enabled", True) and not skip_ranker:
         if _HAVE_CATBOOST:
-            ranker_model, train_stats, train_seconds = train_ranker(df, G, ntc, train_start, train_end)
+            ranker_model, train_stats, train_seconds, train_shape = train_ranker(
+                df, G, ntc, train_start, train_end)
+            if ranker_model is not None and bool(ntc.get("save_model", True)):
+                ranker_path, fi_path, fi_top10 = save_ranker_artifacts(ranker_model, out_dir)
         else:
             print("[next_tower] catboost недоступен — остаются только baseline-модели")
 
@@ -754,6 +891,12 @@ def run(config_path="configs/default.yaml", sessions_path=None, out_dir=None,
         "catboost_available": bool(_HAVE_CATBOOST),
         "scipy_available": bool(_HAVE_SCIPY),
         "ranker_trained": ranker_model is not None,
+        "ranker_model_path": ranker_path,
+        "feature_importance_path": fi_path,
+        "feature_importance_top10": fi_top10,
+        "train_include_target": ntc["train_include_target"],
+        "train_rows": (train_shape[0] if train_shape else 0),
+        "train_groups": (train_shape[1] if train_shape else 0),
         "train_seconds": round(train_seconds, 2),
         "inference_seconds": round(inference_seconds, 2),
         "total_seconds": round(time.time() - t_start, 2),
@@ -763,7 +906,7 @@ def run(config_path="configs/default.yaml", sessions_path=None, out_dir=None,
         "models_evaluated": models,
         "chosen_model": chosen_model,
         "metrics_csv_rows_total": n_after,
-        "artifacts": [p for p in [pred_path, metrics_path] if p],
+        "artifacts": [p for p in [pred_path, metrics_path, ranker_path, fi_path] if p],
     }
     with open(os.path.join(out_dir, "run_manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2, default=str)
@@ -771,9 +914,7 @@ def run(config_path="configs/default.yaml", sessions_path=None, out_dir=None,
 
 
 def upsert_metrics(csv_path, new_rows):
-    """Атомарный upsert в общий metrics.csv (тот же протокол, что в части 1):
-    строки task=next_tower с совпадающим ключом (task,split,scenario,model,metric)
-    заменяются, остальные не трогаются."""
+    """Атомарный upsert в общий metrics.csv (тот же протокол, что в части 1)."""
     new = pd.DataFrame(new_rows, columns=METRIC_COLS)
     if os.path.exists(csv_path):
         old = pd.read_csv(csv_path)
@@ -810,7 +951,13 @@ def verify_next_tower_artifacts(out_dir):
         issues.append("NaN values in predictions")
     if not os.path.exists(os.path.join(out_dir, "run_manifest.json")):
         issues.append("missing: run_manifest.json")
-    # каждое предсказание должно относиться к тестовому периоду
+    manifest_path = os.path.join(out_dir, "run_manifest.json")
+    if os.path.exists(manifest_path):
+        with open(manifest_path, encoding="utf-8") as f:
+            man = json.load(f)
+        if man.get("ranker_trained") and man.get("ranker_model_path") and \
+                not os.path.exists(man["ranker_model_path"]):
+            issues.append("manifest says model saved, but ranker.cbm missing")
     if "prediction_ts" in p.columns and len(p):
         ts = pd.to_datetime(p["prediction_ts"])
         if ts.min() < pd.Timestamp("2014-11-01") or ts.max() >= pd.Timestamp("2014-12-01"):

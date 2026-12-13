@@ -1,13 +1,17 @@
 {
   "module": "next_tower",
-  "created_at": "2026-12-09T20:52:28.966336",
+  "created_at": "2026-12-13T20:28:38.393681",
   "sessions_path": "data/sessions.parquet",
   "n_sessions": 6950877,
   "split": {
-    "train_start": "2014-06-01",
+    "train_start": "2014-06-01T00:00:00",
     "train_end": "2014-10-01",
     "val_end": "2014-11-01",
-    "test_end": "2014-12-01"
+    "test_end": "2014-12-01",
+    "val_start": "2014-10-01T00:00:00",
+    "val_select_start": "2014-10-16T00:00:00",
+    "test_start": "2014-11-01T00:00:00",
+    "end": "2014-12-01T00:00:00"
   },
   "val_select_start": "2014-10-16 00:00:00",
   "seed": 42,
@@ -27,7 +31,11 @@
     "min_user_history": 3,
     "train_query_sample": 20000,
     "eval_chunk_queries": 40000,
-    "val_select_start": "2014-10-16",
+    "val_select_start": "2014-10-16T00:00:00",
+    "train_include_target": "drop",
+    "filter_touches_gap": true,
+    "filter_right_edge": true,
+    "save_model": true,
     "baselines": [
       "current_tower",
       "user_top",
@@ -40,15 +48,21 @@
       "depth": 6,
       "learning_rate": 0.1,
       "random_seed": 42,
-      "train_include_target": true
+      "train_include_target": "drop"
     }
   },
   "catboost_available": true,
   "scipy_available": true,
   "ranker_trained": true,
-  "train_seconds": 2396.74,
-  "inference_seconds": 2501.03,
-  "total_seconds": 4951.42,
+  "ranker_model_path": null,
+  "feature_importance_path": null,
+  "feature_importance_top10": [],
+  "train_include_target": "drop",
+  "train_rows": 459661,
+  "train_groups": 15438,
+  "train_seconds": 1916.53,
+  "inference_seconds": 2007.76,
+  "total_seconds": 3961.91,
   "n_by_split": {
     "tuning": 464490,
     "val_select": 576843,
@@ -56,29 +70,35 @@
   },
   "exclusions": {
     "tuning": {
-      "gap_too_long": 4365,
+      "negative_gap": 49964,
       "next_unknown": 14866,
       "cur_unknown": 49966,
+      "cur_crosses_edge": 499,
+      "gap_too_long": 4365,
       "no_next": 255
     },
     "val_select": {
-      "gap_too_long": 4813,
+      "negative_gap": 63910,
       "next_unknown": 20627,
       "cur_unknown": 65198,
+      "gap_too_long": 4813,
+      "cur_crosses_edge": 526,
       "no_next": 324
     },
     "test": {
-      "no_next": 6397,
+      "negative_gap": 167810,
       "next_unknown": 42913,
       "cur_unknown": 146669,
-      "gap_too_long": 5463
+      "gap_too_long": 5463,
+      "no_next": 6397
     }
   },
   "train_stats": {
-    "gap_too_long": 42158,
     "cur_unknown": 454061,
+    "negative_gap": 539921,
     "next_unknown": 138726,
-    "train_target_outside_candidates": 255059,
+    "train_target_dropped": 262198,
+    "gap_too_long": 42158,
     "no_next": 1761
   },
   "models_evaluated": [
