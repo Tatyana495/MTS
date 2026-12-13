@@ -79,7 +79,6 @@
 | `Shanghai_Telecom_EDA.ipynb` | Разведочный анализ полного архива + раздел 7.1 (полная почасовая сетка, отложенные записи, правый край) | Команда / проверяющие | `telecom_parquet/*.parquet` или ZIP | Графики и выводы EDA |
 | `Data_Preparation.ipynb` | Интерактивный отчёт подготовки данных (вызывает `src.prepare_data`) | Участник 1 / команда | `configs/default.yaml`, `src/prepare_data.py` | Таблицы `data/*` и графики качества/покрытия |
 | `Session_Duration.ipynb` | Интерактивный отчёт моделирования, кривых обучения, CQR и мониторинга | Участник 1 / проверяющие | `configs/default.yaml`, `results_duration/*`, `src/duration.py` | Графики, таблицы, автосверка `verify_duration_artifacts` |
-| `Participant1_Report.html` | Автономный HTML-отчёт с 9 встроенными графиками (1,26 МБ; см. раздел 9 — спорный по размеру для Git) | Проверяющие / защита | Генерируется `src/build_report.py` | Готовый отчёт для браузера/PDF |
 | `reports/AUDIT_PART1.md` | Настоящий технический аудит первой части ТЗ | Команда / проверяющие | Результаты аудита | Документ аудита |
 | `data/data_quality.json` | Итоговый аудит очистки, 17 проверок, интервалы сбоя и политика правого края (4,5 КиБ) | Все участники / `src/duration.py` | Генерируется `src/prepare_data.py` | JSON-отчёт |
 | `data/data_manifest.json` | SHA-256 и метаданные среды для таблиц `data/` (1,5 КиБ) | Автосверка / проверяющие | Генерируется `src/prepare_data.py` | JSON-манифест |
@@ -95,6 +94,7 @@
 | `data/*.parquet` (6 файлов) | Очищенные `sessions.parquet` (153,2 МиБ), `towers.parquet`, `coverage_*.parquet`, `sample_*.parquet` | `python -m src.prepare_data --config configs/default.yaml` |
 | `results_duration/*.cbm` (6 файлов) | Обученные бинарные модели CatBoost (10,1 МиБ) | `python -m src.pipeline --config configs/default.yaml` |
 | `results_duration/duration_predictions.parquet` | Построчные прогнозы за ноябрь (39,5 МиБ, 1 105 935 строк) | `python -m src.pipeline --config configs/default.yaml` |
+| `Participant1_Report.html` | Генерируемый автономный HTML-отчёт с встроенными графиками (1,20 МиБ) | `python -m src.build_report --out Participant1_Report.html` |
 
 ---
 
@@ -220,10 +220,10 @@
 - `.pytest_cache/`, `src/__pycache__/`, `tests/__pycache__/` — воспроизводимые кэши Python/Numba/Pytest (очищены перед финальным снимком дерева).
 
 ### 9.4. Исключённые из Git (сохранены локально)
-- `Shanghai-Telcome-Six-Months-DataSet.zip` (218,8 МиБ), `telecom_parquet/*.parquet` (111,0 МиБ), `data/*.parquet` (158,3 МиБ), `results_duration/*.cbm` (10,1 МиБ), `results_duration/duration_predictions.parquet` (39,5 МиБ) — исключены через `.gitignore` согласно разделу 7 ТЗ («Большие данные и модели хранить вне Git»).
+- `Shanghai-Telcome-Six-Months-DataSet.zip` (218,8 МиБ), `telecom_parquet/*.parquet` (111,0 МиБ), `data/*.parquet` (158,3 МиБ), `results_duration/*.cbm` (10,1 МиБ), `results_duration/duration_predictions.parquet` (39,5 МиБ), `Participant1_Report.html` (1,20 МиБ, пересобирается через `python -m src.build_report --out Participant1_Report.html`) — исключены через `.gitignore`.
 
 ### 9.5. Спорные файлы (на решение владельца перед `git add`)
-- `Participant1_Report.html` (1,26 МБ) и три ноутбука (`Shanghai_Telecom_EDA.ipynb` 0,95 МБ, `Session_Duration.ipynb` 0,78 МБ, `Data_Preparation.ipynb` 0,22 МБ) содержат встроенные base64-графики, а `results_duration/learning_curves.json` занимает 439 КиБ. **Основание оставить:** ТЗ (раздел 7) требует, чтобы по Git-ссылке открывались «код, README, отчёт с графиками и таблицей метрик»; суммарный размер всех предлагаемых к коммиту файлов составляет **~4 МБ** (вполне комфортно для Git), но если команда решит вынести HTML-отчёт в GitHub Releases, достаточно добавить `Participant1_Report.html` в `.gitignore`.
+- Три ноутбука (`Shanghai_Telecom_EDA.ipynb` 0,95 МБ, `Session_Duration.ipynb` 0,78 МБ, `Data_Preparation.ipynb` 0,22 МБ) содержат встроенные base64-графики, а `results_duration/learning_curves.json` занимает 439 КиБ. **Основание оставить:** ТЗ (раздел 7) требует, чтобы по Git-ссылке открывались «код, README, отчёт с графиками и таблицей метрик»; суммарный размер всех предлагаемых к коммиту файлов составляет **~2,7 МБ**.
 
 ---
 

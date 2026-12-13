@@ -6,7 +6,7 @@
 
 - `configs/default.yaml` — единая конфигурация дат разбиения, порогов покрытия, окон истории, гиперпараметров моделей, порогов мониторинга и `seed`.
 - `requirements.txt` — зафиксированные зависимости (целевая версия по ТЗ: Python 3.11+; фактически проверено на Python 3.13.5).
-- `.gitignore` — исключения Git (сырой архив, большие Parquet, бинарные `.cbm`-модели, кэши и временные каталоги).
+- `.gitignore` — исключения Git (сырой архив, большие Parquet, бинарные `.cbm`-модели, генерируемый `Participant1_Report.html`, кэши и временные каталоги).
 - `src/prepare_data.py` — очистка данных, хронологическая индексация `session_id`, справочник `towers.parquet`, 15-минутное и дневное покрытие (`coverage_15min.parquet`, `coverage_calendar.parquet`), политика правого края (`duration_label_eligible` и `duration_label_eligible_excl_edge`), 17 инвариантных проверок, `data/data_manifest.json` и выборка `data/sample_sessions.parquet` (300 пользователей) для smoke-тестов команды.
 - `src/duration.py` — строго причинные event-time признаки (`s_j < s_cur`, `e_j < s_cur`), мультимасштабные дневные окна (`7d/28d`), подбор shrinkage-baseline на строгом `val_es` (без сессий `15→16 окт`), `CatBoost log` / `CatBoost MAE` (2,2 млн строк, до 2 000 деревьев), двухэтапная модель `Two-stage Long/Short`, квантильный `CatBoost MultiQuantile + CQR`, мониторинг по дням/часам, атомарный upsert в общий `metrics.csv`, `run_manifest.json` и автосверка `verify_duration_artifacts`.
 - `src/pipeline.py` — общая точка входа пайплайна (ТЗ, раздел 7): запускает реализованную часть 1 (`prepare_data` при отсутствии `sessions.parquet` + `duration`) и выводит статус модулей остальных участников.
@@ -24,7 +24,7 @@
 ```bash
 pip install -r requirements.txt
 ```
-2. Поместите исходный архив `Shanghai-Telcome-Six-Months-DataSet.zip` в корень проекта (в Git архив, промежуточные Parquet, итоговые таблицы `data/*.parquet`, модели `*.cbm` и `duration_predictions.parquet` не включаются).
+2. Поместите исходный архив `Shanghai-Telcome-Six-Months-DataSet.zip` в корень проекта (в Git архив, промежуточные Parquet, итоговые таблицы `data/*.parquet`, модели `*.cbm`, `duration_predictions.parquet` и генерируемый `Participant1_Report.html` не включаются).
 
 3. Запустите пайплайн по ТЗ:
 ```bash
@@ -294,3 +294,15 @@ python -m src.pipeline --config configs/default.yaml
 - **Класс 4 (многомерная комбинация)** не обнаруживается ни одним методом — это ограничение обоих подходов, требующее других алгоритмов (autoencoder, Gaussian Mixture).
 - **`reason_code` — объяснение, а не причина:** «далёкий скачок» описывает наблюдаемый факт, а не сетевую неисправность.
 
+## Участник 3 · Нагрузка
+
+[Методика, запуск и интерфейс для задачи простоев](README_TASK_3.md) · [Результаты](reports/load/RESULTS.md)
+
+После подготовки общих таблиц выполните `python -m src.load --config configs/default.yaml`.
+Общий запуск `python -m src.pipeline --config configs/default.yaml` также включает нагрузку.
+
+## Участник 5 · Длительная неактивность и общий запуск
+
+[Методика и команды запуска](README_TASK_5.md) · [Презентация](reports/downtime/Shanghai_Telecom.pdf) · [Карта рисков для скачивания](reports/downtime/risk_map.html)
+
+После расчёта нагрузки запустите `python -m src.downtime --config configs/default.yaml`. Общая команда `python -m src.pipeline --config configs/default.yaml` обрабатывает все пять частей проекта. Для сверки всех задач используйте список подключённых модулей и корневой `metrics.csv`.

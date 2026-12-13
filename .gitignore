@@ -28,22 +28,34 @@ Thumbs.db
 
 # Исходный архив, большие таблицы и бинарные модели (хранить вне Git по ТЗ, раздел 7)
 Shanghai-Telcome-Six-Months-DataSet.zip
+Shanghai-Telcome-Six-Months-DataSet/
 *.zip
+part2_files.tar.gz
 telecom_parquet/
 data/*.parquet
-results_duration/*.parquet
-results_duration/*.cbm
+*.parquet
+*.cbm
+results_anomalies/*.pkl
 
-# Временные каталоги локальных проверок и атомарные файлы
+# Генерируемый автономный HTML-отчёт с встроенными графиками (пересобирается через src.build_report)
+Participant1_Report.html
+
+# Временные и локальные каталоги прогонов, атомарные файлы и логи
 results_smoke/
 results_audit_*/
+results_team/
+results_load*/
+results_downtime*/
+results_clustering/
+results_anomalies/
+/metrics.csv
 *.tmp.*
-*.log
-data/*.parquet
-results*/
+*.tmp
 *.log
 full_nt.pid
-__pycache__/
-.venv/
-Shanghai-Telcome-Six-Months-DataSet/
-part2_files.tar.gz
+
+# Локальные заметки, рабочие области IDE и таблицы перебора порогов
+/DEFENSE_LOAD.md
+/MTS-load.code-workspace
+/reports/downtime/DEFENSE.md
+/reports/downtime/grid_*.csv

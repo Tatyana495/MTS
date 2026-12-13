@@ -1,0 +1,75 @@
+{
+  "sessions": 6950877,
+  "missing_location": 715984,
+  "towers": 3042,
+  "bins": 17568,
+  "coverage": [
+    {
+      "observation_status": "observed_nominal",
+      "len": 17463
+    },
+    {
+      "observation_status": "suspected_data_gap",
+      "len": 93
+    },
+    {
+      "observation_status": "right_truncated_edge",
+      "len": 12
+    }
+  ],
+  "preparation_seconds": 25.134134861000007,
+  "peak_hours": [
+    13,
+    17,
+    14,
+    12
+  ],
+  "sparse_threshold": 0.018078913912177086,
+  "seed": 42,
+  "selected": {
+    "15m": "both",
+    "60m": "geo5"
+  },
+  "counts": {
+    "validation_15m": {
+      "total": 9052992,
+      "boundary": 0,
+      "not_yet_known": 0,
+      "unknown": 282906,
+      "evaluated": 8770086
+    },
+    "validation_60m": {
+      "total": 9052992,
+      "boundary": 9126,
+      "not_yet_known": 0,
+      "unknown": 282906,
+      "evaluated": 8760960
+    },
+    "test_15m": {
+      "total": 8760960,
+      "boundary": 0,
+      "not_yet_known": 0,
+      "unknown": 36504,
+      "evaluated": 8724456
+    },
+    "test_60m": {
+      "total": 8760960,
+      "boundary": 9126,
+      "not_yet_known": 0,
+      "unknown": 36504,
+      "evaluated": 8715330
+    }
+  },
+  "train_rows": {
+    "15m": 600000,
+    "60m": 600000
+  },
+  "feature_seconds": {
+    "validation_15m": 12.483808697000086,
+    "validation_60m": 13.83251282599997,
+    "test_15m": 13.574230575999877,
+    "test_60m": 14.379218669999887
+  },
+  "seconds": 265.77195438399997,
+  "rss_at_finish_mb": 3038.66015625
+}
