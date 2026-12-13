@@ -18,7 +18,6 @@ from src.prepare_data import load_config, run_prepare_data
 PENDING_TEAM_MODULES = [
     ("next_tower", "Участник 2 · Прогноз следующей точки подключения"),
     ("load", "Участник 3 · Нагрузка на точку по 15-минутным окнам"),
-    ("clustering", "Участник 4 · Кластеризация профилей пользователей"),
     ("anomalies", "Участник 4 · Обнаружение аномальных перемещений"),
     ("downtime", "Участник 5 · Длительная неактивность и предупреждения"),
 ]
@@ -54,6 +53,46 @@ def run_pipeline(
         sessions_override=sessions_override,
         out_dir_override=out_dir_override,
     )
+
+    # --- Участник 2: следующая точка подключения ---
+    try:
+        from .next_tower import run as run_next_tower, verify_next_tower_artifacts
+        nt_out_dir = (str(out_dir_override / "next_tower")
+                      if out_dir_override is not None
+                      else str(cfg.get("paths", {}).get("out_dir", "results_next_tower")))
+        man_nt = run_next_tower(config_path=str(cfg_path),
+                                sessions_path=str(sessions_path),
+                                out_dir=nt_out_dir)
+        issues_nt = verify_next_tower_artifacts(nt_out_dir)
+        print("[pipeline] next_tower: OK, выбрана модель:", man_nt["chosen_model"])
+        if issues_nt:
+            print("[pipeline] next_tower: предупреждения автосверки:", issues_nt)
+    except Exception as e:
+        print("[pipeline] next_tower: SKIPPED/FAILED:", e)
+
+
+    # --- Участник 4: Кластеризация ---
+    try:
+        from .clustering import run_clustering, verify_clustering_artifacts
+        cl_out_dir = (
+            str(out_dir_override / "clustering")
+            if out_dir_override is not None
+            else str(cfg.get("paths", {}).get("clustering_out_dir", "results_clustering"))
+        )
+        man_cl = run_clustering(
+            config_path=str(cfg_path),
+            sessions_path=str(sessions_path),
+            out_dir=cl_out_dir,
+        )
+        issues_cl = verify_clustering_artifacts(cl_out_dir, cfg_path=str(cfg_path))
+        print(f"[pipeline] clustering: OK, BEST_K={man_cl['best_k']}, "
+              f"кластеризовано={man_cl['n_clustered']}, "
+              f"исключено={man_cl['n_excluded']}")
+        if issues_cl:
+            print("[pipeline] clustering: предупреждения:", issues_cl)
+    except Exception as e:
+        print("[pipeline] clustering: SKIPPED/FAILED:", e)
+
 
     print("[pipeline] Статус модулей других участников (вне границ части 1 ТЗ):", flush=True)
     for mod_name, desc in PENDING_TEAM_MODULES:
