@@ -1,13 +1,30 @@
 {
   "module": "anomalies",
+  "benchmark_version": "v2_domain_valid_non_circular",
+  "primary_detector_by_val_ap": "rule",
   "primary_detector": "baseline_rule",
   "n_transitions": 5091840,
-  "threshold_october_q99": 0.6514550313619633,
+  "max_gap_hours": 48.0,
+  "threshold_october_q99": 0.5970458159153982,
+  "rule_budget_thresholds_october": {
+    "0.5%": 7.537049592447088,
+    "1.0%": 6.729683088404983,
+    "2.0%": 6.175394527480388,
+    "5.0%": 5.173477530708349
+  },
+  "if_budget_thresholds_october": {
+    "0.5%": 0.6314128257326546,
+    "1.0%": 0.5970458159153982,
+    "2.0%": 0.5529690531132482,
+    "5.0%": 0.48834114552020746
+  },
   "alert_rate_rule_val": 0.029629093302616424,
   "alert_rate_if_val": 0.010000987329274314,
   "alert_rate_rule_test": 0.03580872464282814,
-  "alert_rate_if_test": 0.009467686941392018,
-  "n_both_test": 5727,
+  "alert_rate_if_test": 0.009409873208978748,
+  "n_alerts_rule_test": 26014,
+  "n_alerts_if_test": 6836,
+  "n_both_test": 5485,
   "features_if": [
     "is_moved",
     "transition_rarity",
@@ -15,7 +32,399 @@
     "dist_km",
     "gap_sec"
   ],
-  "n_estimators": 50,
+  "n_estimators": 100,
+  "max_samples": 8192,
+  "synthetic_seeds": [
+    42,
+    101,
+    202,
+    303,
+    404
+  ],
+  "synthetic_rate": 0.01,
+  "stability_mean_std": {
+    "validation": {
+      "rule": {
+        "AP": {
+          "mean": 0.31817,
+          "std": 0.000776
+        },
+        "precision": {
+          "mean": 0.134005,
+          "std": 0.001059
+        },
+        "recall": {
+          "mean": 0.453765,
+          "std": 0.003977
+        },
+        "F1": {
+          "mean": 0.206907,
+          "std": 0.001675
+        },
+        "alert_rate": {
+          "mean": 0.03386,
+          "std": 3.6e-05
+        }
+      },
+      "isolation_forest": {
+        "AP": {
+          "mean": 0.094373,
+          "std": 0.001034
+        },
+        "precision": {
+          "mean": 0.230655,
+          "std": 0.002123
+        },
+        "recall": {
+          "mean": 0.189731,
+          "std": 0.002104
+        },
+        "F1": {
+          "mean": 0.208201,
+          "std": 0.002129
+        },
+        "alert_rate": {
+          "mean": 0.008225,
+          "std": 1.8e-05
+        }
+      }
+    },
+    "test": {
+      "rule": {
+        "AP": {
+          "mean": 0.303025,
+          "std": 0.001623
+        },
+        "precision": {
+          "mean": 0.112555,
+          "std": 0.000597
+        },
+        "recall": {
+          "mean": 0.449498,
+          "std": 0.002639
+        },
+        "F1": {
+          "mean": 0.18003,
+          "std": 0.000975
+        },
+        "alert_rate": {
+          "mean": 0.039937,
+          "std": 2.5e-05
+        }
+      },
+      "isolation_forest": {
+        "AP": {
+          "mean": 0.095728,
+          "std": 0.001024
+        },
+        "precision": {
+          "mean": 0.240722,
+          "std": 0.004104
+        },
+        "recall": {
+          "mean": 0.183262,
+          "std": 0.004
+        },
+        "F1": {
+          "mean": 0.208097,
+          "std": 0.004112
+        },
+        "alert_rate": {
+          "mean": 0.007613,
+          "std": 3.8e-05
+        }
+      }
+    }
+  },
+  "per_class_recall_mean_std": {
+    "validation": {
+      "rule": {
+        "fast_jump": {
+          "mean": 0.393158,
+          "std": 0.008483
+        },
+        "unusual_gap": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "rare_route": {
+          "mean": 0.553522,
+          "std": 0.013937
+        },
+        "unusual_hour": {
+          "mean": 0.031205,
+          "std": 0.002187
+        },
+        "multivariate_combo": {
+          "mean": 0.290981,
+          "std": 0.005799
+        }
+      },
+      "isolation_forest": {
+        "fast_jump": {
+          "mean": 0.293289,
+          "std": 0.006624
+        },
+        "unusual_gap": {
+          "mean": 0.634365,
+          "std": 0.009353
+        },
+        "rare_route": {
+          "mean": 0.007373,
+          "std": 0.003071
+        },
+        "unusual_hour": {
+          "mean": 0.013562,
+          "std": 0.00316
+        },
+        "multivariate_combo": {
+          "mean": 0.0,
+          "std": 0.0
+        }
+      }
+    },
+    "test": {
+      "rule": {
+        "fast_jump": {
+          "mean": 0.391879,
+          "std": 0.011025
+        },
+        "unusual_gap": {
+          "mean": 1.0,
+          "std": 0.0
+        },
+        "rare_route": {
+          "mean": 0.546593,
+          "std": 0.006678
+        },
+        "unusual_hour": {
+          "mean": 0.037027,
+          "std": 0.004296
+        },
+        "multivariate_combo": {
+          "mean": 0.271989,
+          "std": 0.005065
+        }
+      },
+      "isolation_forest": {
+        "fast_jump": {
+          "mean": 0.272953,
+          "std": 0.011701
+        },
+        "unusual_gap": {
+          "mean": 0.621198,
+          "std": 0.012799
+        },
+        "rare_route": {
+          "mean": 0.009635,
+          "std": 0.002612
+        },
+        "unusual_hour": {
+          "mean": 0.012526,
+          "std": 0.002439
+        },
+        "multivariate_combo": {
+          "mean": 0.0,
+          "std": 0.0
+        }
+      }
+    }
+  },
+  "budget_comparison": {
+    "validation": {
+      "rule": {
+        "0.5%": {
+          "AP": 0.31817,
+          "precision": 0.406469,
+          "recall": 0.267141,
+          "F1": 0.322394,
+          "alert_rate": 0.006572,
+          "n_alerts": 4992.2
+        },
+        "1.0%": {
+          "AP": 0.31817,
+          "precision": 0.303406,
+          "recall": 0.331095,
+          "F1": 0.316646,
+          "alert_rate": 0.010912,
+          "n_alerts": 8289.2
+        },
+        "2.0%": {
+          "AP": 0.31817,
+          "precision": 0.196846,
+          "recall": 0.394444,
+          "F1": 0.262629,
+          "alert_rate": 0.020038,
+          "n_alerts": 15221.0
+        },
+        "5.0%": {
+          "AP": 0.31817,
+          "precision": 0.110057,
+          "recall": 0.516272,
+          "F1": 0.181436,
+          "alert_rate": 0.046908,
+          "n_alerts": 35632.4
+        }
+      },
+      "isolation_forest": {
+        "0.5%": {
+          "AP": 0.094373,
+          "precision": 0.265209,
+          "recall": 0.118167,
+          "F1": 0.163488,
+          "alert_rate": 0.004455,
+          "n_alerts": 3384.0
+        },
+        "1.0%": {
+          "AP": 0.094373,
+          "precision": 0.230655,
+          "recall": 0.189731,
+          "F1": 0.208201,
+          "alert_rate": 0.008225,
+          "n_alerts": 6248.2
+        },
+        "2.0%": {
+          "AP": 0.094373,
+          "precision": 0.153166,
+          "recall": 0.264718,
+          "F1": 0.194053,
+          "alert_rate": 0.017282,
+          "n_alerts": 13128.2
+        },
+        "5.0%": {
+          "AP": 0.094373,
+          "precision": 0.067703,
+          "recall": 0.349552,
+          "F1": 0.113436,
+          "alert_rate": 0.051628,
+          "n_alerts": 39218.2
+        }
+      }
+    },
+    "test": {
+      "rule": {
+        "0.5%": {
+          "AP": 0.303025,
+          "precision": 0.374621,
+          "recall": 0.268796,
+          "F1": 0.313004,
+          "alert_rate": 0.007175,
+          "n_alerts": 5212.6
+        },
+        "1.0%": {
+          "AP": 0.303025,
+          "precision": 0.235318,
+          "recall": 0.333049,
+          "F1": 0.275781,
+          "alert_rate": 0.014154,
+          "n_alerts": 10282.2
+        },
+        "2.0%": {
+          "AP": 0.303025,
+          "precision": 0.143745,
+          "recall": 0.396807,
+          "F1": 0.21104,
+          "alert_rate": 0.027606,
+          "n_alerts": 20055.0
+        },
+        "5.0%": {
+          "AP": 0.303025,
+          "precision": 0.09833,
+          "recall": 0.51777,
+          "F1": 0.165273,
+          "alert_rate": 0.052658,
+          "n_alerts": 38254.8
+        }
+      },
+      "isolation_forest": {
+        "0.5%": {
+          "AP": 0.095728,
+          "precision": 0.283349,
+          "recall": 0.114632,
+          "F1": 0.163227,
+          "alert_rate": 0.004046,
+          "n_alerts": 2939.0
+        },
+        "1.0%": {
+          "AP": 0.095728,
+          "precision": 0.240722,
+          "recall": 0.183262,
+          "F1": 0.208097,
+          "alert_rate": 0.007613,
+          "n_alerts": 5530.4
+        },
+        "2.0%": {
+          "AP": 0.095728,
+          "precision": 0.158163,
+          "recall": 0.25916,
+          "F1": 0.19644,
+          "alert_rate": 0.016386,
+          "n_alerts": 11904.0
+        },
+        "5.0%": {
+          "AP": 0.095728,
+          "precision": 0.065788,
+          "recall": 0.348768,
+          "F1": 0.110695,
+          "alert_rate": 0.053016,
+          "n_alerts": 38514.4
+        }
+      }
+    }
+  },
+  "if_sensitivity_validation": [
+    {
+      "n_estimators": 50,
+      "max_samples": 256,
+      "contamination": "auto",
+      "val_AP": 0.088985,
+      "val_precision_1pct": 0.15855,
+      "val_recall_1pct": 0.110585,
+      "val_F1_1pct": 0.130293,
+      "fit_seconds": 4.88
+    },
+    {
+      "n_estimators": 100,
+      "max_samples": 256,
+      "contamination": "auto",
+      "val_AP": 0.086474,
+      "val_precision_1pct": 0.159283,
+      "val_recall_1pct": 0.119273,
+      "val_F1_1pct": 0.136405,
+      "fit_seconds": 9.3
+    },
+    {
+      "n_estimators": 100,
+      "max_samples": 2048,
+      "contamination": "auto",
+      "val_AP": 0.093362,
+      "val_precision_1pct": 0.220634,
+      "val_recall_1pct": 0.176804,
+      "val_F1_1pct": 0.196302,
+      "fit_seconds": 10.99
+    },
+    {
+      "n_estimators": 100,
+      "max_samples": 8192,
+      "contamination": "auto",
+      "val_AP": 0.094186,
+      "val_precision_1pct": 0.229747,
+      "val_recall_1pct": 0.188915,
+      "val_F1_1pct": 0.20734,
+      "fit_seconds": 14.18
+    },
+    {
+      "n_estimators": 100,
+      "max_samples": 2048,
+      "contamination": "0.01",
+      "val_AP": 0.093362,
+      "val_precision_1pct": 0.220634,
+      "val_recall_1pct": 0.176804,
+      "val_F1_1pct": 0.196302,
+      "fit_seconds": 29.36
+    }
+  ],
+  "train_seconds": 42.12,
   "artifacts": [
     "results_anomalies\\anomalies.parquet",
     "results_anomalies\\isolation_forest.pkl"

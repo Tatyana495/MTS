@@ -1,13 +1,148 @@
 {
   "module": "clustering",
-  "created_at": "2026-12-13T19:37:00.999603",
+  "created_at": "2026-12-13T23:51:02.773580",
   "sessions_path": "data/sessions.parquet",
-  "n_users_total": 7015,
+  "as_of_ts": "2014-10-01T00:00:00",
+  "user_funnel": {
+    "dataset_total_users": 9739,
+    "active_before_as_of": 9481,
+    "active_in_28d_window": 7015,
+    "clustered_users": 5043,
+    "excluded_insufficient_history": 1972,
+    "excluded_no_sessions_in_window": 2466,
+    "excluded_total_before_as_of": 4438,
+    "excluded_share_in_window": 0.2811,
+    "inactive_in_28d_window": 2466
+  },
+  "n_users_total": 9481,
+  "n_users_in_window": 7015,
   "n_clustered": 5043,
-  "n_excluded": 1972,
+  "n_excluded": 4438,
+  "train_profiles_rows": 17769,
+  "train_unique_users": 7502,
   "best_k": 4,
-  "silhouette": 0.2719,
-  "davies_bouldin": 1.2551,
+  "min_sessions": 4,
+  "min_towers": 1,
+  "scaler": "robust",
+  "train_metrics": {
+    "silhouette": 0.2717,
+    "davies_bouldin": 1.2554,
+    "calinski_harabasz": 5515.32
+  },
+  "validation_metrics": {
+    "silhouette": 0.287,
+    "davies_bouldin": 1.1748,
+    "calinski_harabasz": 1727.26
+  },
+  "silhouette": 0.2717,
+  "davies_bouldin": 1.2554,
+  "cluster_sizes": {
+    "-1": 1972,
+    "0": 1030,
+    "1": 2376,
+    "2": 1285,
+    "3": 352
+  },
+  "diagnostics": {
+    "k_scan": [
+      {
+        "k": 2,
+        "train_silhouette": 0.2283,
+        "train_davies_bouldin": 1.7736,
+        "train_calinski_harabasz": 4419.32,
+        "val_silhouette": 0.236,
+        "val_davies_bouldin": 1.6433,
+        "val_calinski_harabasz": 1461.69
+      },
+      {
+        "k": 3,
+        "train_silhouette": 0.256,
+        "train_davies_bouldin": 1.372,
+        "train_calinski_harabasz": 4953.17,
+        "val_silhouette": 0.2475,
+        "val_davies_bouldin": 1.3218,
+        "val_calinski_harabasz": 1329.56
+      },
+      {
+        "k": 4,
+        "train_silhouette": 0.2717,
+        "train_davies_bouldin": 1.2554,
+        "train_calinski_harabasz": 5515.32,
+        "val_silhouette": 0.287,
+        "val_davies_bouldin": 1.1748,
+        "val_calinski_harabasz": 1727.26
+      },
+      {
+        "k": 5,
+        "train_silhouette": 0.2874,
+        "train_davies_bouldin": 1.0849,
+        "train_calinski_harabasz": 5744.81,
+        "val_silhouette": 0.288,
+        "val_davies_bouldin": 1.0924,
+        "val_calinski_harabasz": 1387.1
+      },
+      {
+        "k": 6,
+        "train_silhouette": 0.2658,
+        "train_davies_bouldin": 1.1131,
+        "train_calinski_harabasz": 5806.41,
+        "val_silhouette": 0.2619,
+        "val_davies_bouldin": 1.1139,
+        "val_calinski_harabasz": 1457.01
+      },
+      {
+        "k": 7,
+        "train_silhouette": 0.2504,
+        "train_davies_bouldin": 1.1885,
+        "train_calinski_harabasz": 5508.14,
+        "val_silhouette": 0.2411,
+        "val_davies_bouldin": 1.2357,
+        "val_calinski_harabasz": 1370.3
+      },
+      {
+        "k": 8,
+        "train_silhouette": 0.2308,
+        "train_davies_bouldin": 1.2613,
+        "train_calinski_harabasz": 5178.88,
+        "val_silhouette": 0.227,
+        "val_davies_bouldin": 1.2806,
+        "val_calinski_harabasz": 1314.47
+      }
+    ],
+    "seed_stability_ari": {
+      "seeds": [
+        42,
+        7,
+        13,
+        21,
+        99,
+        123
+      ],
+      "mean": 0.9956,
+      "min": 0.992,
+      "max": 0.9983
+    },
+    "walk_forward_ari": [
+      {
+        "train_up_to": "2014-07-01T00:00:00",
+        "eval_snapshot": "2014-08-01T00:00:00",
+        "n_eval_users": 6132,
+        "ari": 0.5187
+      },
+      {
+        "train_up_to": "2014-08-01T00:00:00",
+        "eval_snapshot": "2014-09-01T00:00:00",
+        "n_eval_users": 5264,
+        "ari": 0.7713
+      },
+      {
+        "train_up_to": "2014-09-01T00:00:00",
+        "eval_snapshot": "2014-10-01T00:00:00",
+        "n_eval_users": 5043,
+        "ari": 0.8842
+      }
+    ]
+  },
   "features": [
     "n_sessions",
     "active_days",
@@ -26,8 +161,9 @@
     "med_duration"
   ],
   "seed": 42,
-  "elapsed_seconds": 6.39,
+  "elapsed_seconds": 39.52,
   "artifacts": [
-    "results_clustering\\clusters.parquet"
+    "results_clustering\\clusters.parquet",
+    "results_clustering\\cluster_profiles.csv"
   ]
 }
