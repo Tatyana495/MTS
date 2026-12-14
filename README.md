@@ -130,7 +130,7 @@ data/sessions.parquet · data/towers.parquet · data/coverage_15min.parquet
 pip install -r requirements.txt
 ```
 
-> Дополнительно сохранены `requirements-lock.txt` (67 проверенных прямых и транзитивных зависимостей для Python 3.13.5, подтверждено в чистом `venv` через `pip check` и `72/72` pytest) и `requirements-load.txt` (оригинальный pinned-снимок для частей 3 и 5 на Linux CPU).
+> Дополнительно сохранены `requirements-lock.txt` (67 проверенных прямых и транзитивных зависимостей для Python 3.13.5 на Windows) и `requirements-load.txt` (оригинальный pinned-снимок для частей 3 и 5 на Linux CPU).
 
 Поместите исходный архив `Shanghai-Telcome-Six-Months-DataSet.zip` в корень репозитория (в Git исходный архив, большие `.parquet`, бинарные `.cbm`/`.pkl` модели и временные каталоги не включаются).
 
@@ -182,10 +182,15 @@ python -m src.pipeline --config configs/load_smoke.yaml --sessions data/sample_s
 ```
 
 ### Тестирование
+
+[GitHub Actions](.github/workflows/tests.yml) запускает тесты на Ubuntu 24.04 с Python 3.12 при каждом push в ветку с этим workflow и для pull request в `main` и `integration/final`. Для локальной проверки после установки зависимостей выполните
+
 ```bash
-# Все автотесты проекта (72 теста: модульные + интеграционные + сверка SHA-256 манифестов)
-pytest -v tests/
+python -m pip check
+python -m pytest -q -rs tests/
 ```
+
+На свежем клоне три проверки пропускаются, поскольку им нужны подготовленные данные и результаты обучения. Причины пропусков видны в отчёте pytest. Контрольные суммы опубликованных файлов части 1 проверяются всегда. Для полной проверки сначала выполните подготовку данных и обучение части 1 из раздела 7.
 
 ---
 
