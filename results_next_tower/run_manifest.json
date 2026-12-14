@@ -1,0 +1,96 @@
+{
+  "module": "next_tower",
+  "created_at": "2026-12-09T20:52:28.966336",
+  "sessions_path": "data/sessions.parquet",
+  "n_sessions": 6950877,
+  "split": {
+    "train_start": "2014-06-01",
+    "train_end": "2014-10-01",
+    "val_end": "2014-11-01",
+    "test_end": "2014-12-01"
+  },
+  "val_select_start": "2014-10-16 00:00:00",
+  "seed": 42,
+  "config_next_tower": {
+    "max_candidates": 30,
+    "user_top_k": 10,
+    "personal_trans_top_k": 10,
+    "markov_top_k": 10,
+    "slot_top_k": 10,
+    "global_top_k": 10,
+    "neighbor_top_k": 8,
+    "recent_k": 5,
+    "recency_tau_hours": 168.0,
+    "max_gap_hours": 48.0,
+    "slot_minutes": 15,
+    "markov_alpha": 1.0,
+    "min_user_history": 3,
+    "train_query_sample": 20000,
+    "eval_chunk_queries": 40000,
+    "val_select_start": "2014-10-16",
+    "baselines": [
+      "current_tower",
+      "user_top",
+      "markov"
+    ],
+    "ranker": {
+      "enabled": true,
+      "loss_function": "QueryRMSE",
+      "iterations": 400,
+      "depth": 6,
+      "learning_rate": 0.1,
+      "random_seed": 42,
+      "train_include_target": true
+    }
+  },
+  "catboost_available": true,
+  "scipy_available": true,
+  "ranker_trained": true,
+  "train_seconds": 2396.74,
+  "inference_seconds": 2501.03,
+  "total_seconds": 4951.42,
+  "n_by_split": {
+    "tuning": 464490,
+    "val_select": 576843,
+    "test": 1105935
+  },
+  "exclusions": {
+    "tuning": {
+      "gap_too_long": 4365,
+      "next_unknown": 14866,
+      "cur_unknown": 49966,
+      "no_next": 255
+    },
+    "val_select": {
+      "gap_too_long": 4813,
+      "next_unknown": 20627,
+      "cur_unknown": 65198,
+      "no_next": 324
+    },
+    "test": {
+      "no_next": 6397,
+      "next_unknown": 42913,
+      "cur_unknown": 146669,
+      "gap_too_long": 5463
+    }
+  },
+  "train_stats": {
+    "gap_too_long": 42158,
+    "cur_unknown": 454061,
+    "next_unknown": 138726,
+    "train_target_outside_candidates": 255059,
+    "no_next": 1761
+  },
+  "models_evaluated": [
+    "current_tower",
+    "user_top",
+    "markov",
+    "ranker"
+  ],
+  "chosen_model": "ranker",
+  "metrics_csv_rows_total": 381,
+  "artifacts": [
+    "results_next_tower/next_tower_predictions.parquet",
+    "results_next_tower/next_tower_metrics.csv"
+  ]
+}
