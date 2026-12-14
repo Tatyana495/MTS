@@ -38,9 +38,7 @@ SYNTHETIC_CLASS_NAMES = {
 }
 
 
-# ---------------------------------------------------------------
 # 1. Пары последовательных сессий
-# ---------------------------------------------------------------
 def build_transitions(sessions: pl.DataFrame, max_gap_hours: float = 48.0) -> pl.DataFrame:
     """Строит валидные последовательные переходы пользователя (prev -> curr)
     внутри одного сплита без склейки через сбои покрытия и правый край."""
@@ -150,9 +148,7 @@ def build_transitions(sessions: pl.DataFrame, max_gap_hours: float = 48.0) -> pl
     )
 
 
-# ---------------------------------------------------------------
 # 2. Признаки перехода (строго причинные)
-# ---------------------------------------------------------------
 def add_transition_features(transitions: pl.DataFrame, alpha: float = 1.0) -> pl.DataFrame:
     """Строго причинные признаки перехода (cum_count без утечки будущего user_total)."""
     if transitions.height == 0:
@@ -221,9 +217,7 @@ def add_transition_features(transitions: pl.DataFrame, alpha: float = 1.0) -> pl
     return t
 
 
-# ---------------------------------------------------------------
 # 3. Baseline: квантильное правило + непрерывный anomaly score
-# ---------------------------------------------------------------
 def compute_baseline_thresholds(
     t: pl.DataFrame,
     q: float = 0.99,
@@ -333,9 +327,7 @@ def compute_rule_continuous_score(df: pl.DataFrame, ref: dict[str, Any]) -> np.n
     return scores
 
 
-# ---------------------------------------------------------------
 # 4. Isolation Forest: обучение на train, порог на октябре
-# ---------------------------------------------------------------
 def run_isolation_forest(
     t: pl.DataFrame,
     features: list[str] | None = None,
@@ -386,9 +378,7 @@ def run_isolation_forest(
     )
 
 
-# ---------------------------------------------------------------
 # 5. reason_code по ТЗ
-# ---------------------------------------------------------------
 def assign_reason_code(
     t: pl.DataFrame,
     october_split: str = "validation",
@@ -429,9 +419,7 @@ def assign_reason_code(
     )
 
 
-# ---------------------------------------------------------------
 # 6. Независимый доменно-валидный синтетический бенчмарк (5 классов)
-# ---------------------------------------------------------------
 def compute_train_domain_stats(
     train_df: pl.DataFrame,
     max_gap_hours: float = 48.0,
@@ -663,9 +651,7 @@ def inject_synthetic_anomalies(
     return t.with_columns(updates), is_synthetic, anomaly_class
 
 
-# ---------------------------------------------------------------
 # 7. Единая честная оценка (сопоставимые непрерывные скоры + бюджеты)
-# ---------------------------------------------------------------
 def evaluate_detector_metrics(
     y_true: np.ndarray,
     cls: np.ndarray,
@@ -701,9 +687,7 @@ def _atomic_write_csv(df: pd.DataFrame, path: str) -> None:
     os.replace(tmp, path)
 
 
-# ---------------------------------------------------------------
 # 8. Основной запуск
-# ---------------------------------------------------------------
 def run(
     config_path: str,
     sessions_path: str | None = None,
