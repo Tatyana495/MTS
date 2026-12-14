@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import datetime as dt
+import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import numpy as np
 import polars as pl
+import pytest
 from catboost import CatBoostRegressor
 
 from src.duration import (
@@ -18,7 +20,7 @@ from src.duration import (
     upsert_metrics_csv,
     verify_duration_artifacts,
 )
-from src.prepare_data import chrono_file_key, clean_and_prepare, load_config
+from src.prepare_data import chrono_file_key, clean_and_prepare, file_sha256, load_config
 
 
 TZ_NAME = "Asia/Shanghai"
@@ -361,10 +363,31 @@ def test_metrics_csv_upsert_preserves_other_tasks(tmp_path: Path):
     assert res.filter(pl.col("task") == "session_duration")["value"][0] == 1610.0
 
 
-def test_production_artifacts_manifest_and_metrics_match():
+@pytest.fixture
+def duration_outputs():
+    manifest = ROOT / "results_duration" / "run_manifest.json"
+    return json.loads(manifest.read_text(encoding="utf-8"))["outputs"]
+
+
+def test_published_duration_checksums(duration_outputs):
     out_dir = ROOT / "results_duration"
-    if not (out_dir / "run_manifest.json").exists():
-        return
+    required = {"duration_metrics.csv", "metrics.csv", "duration_model_config.json"}
+    assert required <= duration_outputs.keys()
+    for name, meta in duration_outputs.items():
+        path = out_dir / name
+        if path.suffix not in {".cbm", ".parquet"}:
+            assert file_sha256(path) == meta["sha256"], name
+
+
+def test_production_artifacts_manifest_and_metrics_match(duration_outputs):
+    out_dir = ROOT / "results_duration"
+    local = [out_dir / name for name in duration_outputs if name.endswith((".cbm", ".parquet"))]
+    # При частичном наборе файлов полная проверка должна выявить пропажу.
+    if local and not any(path.exists() for path in local):
+        pytest.skip(
+            "Модели и прогнозы не входят в Git. Для полной сверки запустите "
+            "python -m src.duration --config configs/default.yaml"
+        )
     res = verify_duration_artifacts(out_dir)
     assert res["verified"] is True
     assert res["checked_outputs"] >= 15
