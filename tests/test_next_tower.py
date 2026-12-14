@@ -99,7 +99,8 @@ def test_no_answer_injection_in_eval():
     q4, cands4, _ = qs[4]
     assert q4["target"] == "T5"
     assert "T5" not in cands4
-    # в train-режиме цель подмешивается легально
+    assert 4 not in collect(df, G, ntc, "2014-06-01", "2014-07-01", mode="train")
+    ntc["train_include_target"] = "force"
     qs_tr = collect(df, G, ntc, "2014-06-01", "2014-07-01", mode="train")
     assert "T5" in qs_tr[4][1]
 
@@ -118,3 +119,68 @@ def test_upsert_metrics(tmp_path):
     NT.upsert_metrics(str(csv), rows2)
     m = pd.read_csv(csv)
     assert len(m) == 1 and float(m.value.iloc[0]) == 0.7
+
+
+def test_target_must_be_in_same_split():
+    df = pd.DataFrame([
+        sess(1, "u", "2014-10-31 22:00", "T1"),
+        sess(2, "u", "2014-10-31 23:00", "T2"),
+        sess(3, "u", "2014-11-01 00:00", "T3"),
+        sess(4, "u", "2014-11-01 01:00", "T4"),
+    ])
+    g = NT.build_train_globals(df.iloc[:1], towers_df(), NT.NT_DEFAULTS)
+    cfg = dict(NT.NT_DEFAULTS, filter_right_edge=False, filter_touches_gap=False)
+    for start in ["2014-11-01 00:00", "2014-11-01 00:15"]:
+        df.loc[2, "start_ts"] = pd.Timestamp(start)
+        assert set(collect(df, g, cfg, "2014-10-16", "2014-11-01")) == {1}
+        assert set(collect(df, g, cfg, "2014-11-01", "2014-12-01")) == {3}
+
+
+def test_overlap_filter_and_previous_start():
+    df = pd.DataFrame([
+        sess(1, "u", "2014-06-01 09:00", "T1"),
+        sess(2, "u", "2014-06-01 09:15", "T2"),
+        sess(3, "u", "2014-06-01 09:45", "T3"),
+    ])
+    df["touches_suspected_gap"] = [False, True, False]
+    g = NT.build_train_globals(df, towers_df(), NT.NT_DEFAULTS)
+    qs = collect(df, g, NT.NT_DEFAULTS, "2014-06-01", "2014-07-01")
+    assert set(qs) == {2}
+    assert qs[2][0]["in_gap_or_edge"]
+    assert qs[2][2][0][NT.FIDX["gap_since_prev_hours"]] == 0.25
+    cfg = dict(NT.NT_DEFAULTS, filter_touches_gap=False)
+    assert set(collect(df, g, cfg, "2014-06-01", "2014-07-01")) == {1, 2}
+
+
+def test_next_tower_training_and_evaluation(tmp_path):
+    import yaml
+
+    from pathlib import Path
+
+    cfg = NT.load_config(Path(__file__).resolve().parents[1] / "configs/load_smoke.yaml")
+    cfg["paths"]["metrics_csv"] = str(tmp_path / "metrics.csv")
+    cfg["paths"]["towers"] = str(tmp_path / "towers.parquet")
+    towers_df().to_parquet(cfg["paths"]["towers"])
+    config = tmp_path / "config.yaml"
+    config.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    rows = []
+    for day in ["2014-09-01", "2014-10-01", "2014-10-16", "2014-11-01"]:
+        for i in range(8):
+            rows.append(sess(len(rows), "u", f"{day} {i:02d}:00", f"T{i % 3}"))
+    frame = pd.DataFrame(rows)
+    for col in ["start_ts", "end_ts"]:
+        frame[col] = frame[col].dt.tz_localize("Asia/Shanghai")
+    path = tmp_path / "sessions.parquet"
+    frame.to_parquet(path)
+    meta = NT.run(str(config), str(path), str(tmp_path))
+    assert meta["train_include_target"] == "drop"
+    assert meta["train_groups"] == 7
+    assert meta["model_metadata"]["save_load_verified"]
+    assert meta["model_metadata"]["n_features"] == 21
+    assert not NT.verify_next_tower_artifacts(str(tmp_path))
+    metrics = pd.read_csv(tmp_path / "next_tower_metrics.csv")
+    assert set(metrics.split) == {"tuning", "val_select", "test"}
+    assert set(metrics.query("scenario == 'all'").n_evaluable) == {7}
+    assert set(pd.read_parquet(tmp_path / "next_tower_predictions.parquet").session_id) == set(range(24, 31))
+    (tmp_path / "catboost_ranker.cbm").unlink()
+    assert "missing: catboost_ranker.cbm" in NT.verify_next_tower_artifacts(str(tmp_path))

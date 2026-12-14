@@ -90,6 +90,9 @@ duration:
     max_abs_bias_shift_sec: 150.0  # алерт, если смещение (bias - ref_bias_val_select) выходит за ±150 с
 
 next_tower:
+  filter_touches_gap: true
+  filter_right_edge: true
+  save_model: true
   max_candidates: 30
   user_top_k: 10
   personal_trans_top_k: 10
@@ -115,7 +118,7 @@ next_tower:
     iterations: 400
     depth: 6
     learning_rate: 0.1
-    train_include_target: true
+    train_include_target: drop
 
 load:
   warmup_days: 30

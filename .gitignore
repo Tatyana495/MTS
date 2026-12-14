@@ -59,3 +59,4 @@ full_nt.pid
 /MTS-load.code-workspace
 /reports/downtime/DEFENSE.md
 /reports/downtime/grid_*.csv
+logs/
