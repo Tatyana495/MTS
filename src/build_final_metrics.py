@@ -41,7 +41,8 @@ def _fmt_signed_pct(ratio_change: float, ndigits: int = 2) -> str:
 def _fmt_signed_pp(diff: float, ndigits: int = 2) -> str:
     pp = diff * 100.0
     sign = "+" if pp > 0 else ("−" if pp < 0 else "")
-    return f"{sign}{abs(pp):.{ndigits}f} п.п.".replace(".", ",")
+    num = f"{abs(pp):.{ndigits}f}".replace(".", ",")
+    return f"{sign}{num} п.п."
 
 
 def _check_finite(val: Any, label: str) -> float:
