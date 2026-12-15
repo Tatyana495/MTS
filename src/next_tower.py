@@ -236,10 +236,14 @@ def _build_dist_matrix(tower_ids, tower_pos):
     return M, idx
 
 
-def build_train_globals(train_df, towers_df, ntc):
+def build_train_globals(train_df, towers_df, ntc, *, before=None):
     """Глобальные словари и граф переходов. Строятся только по train-периоду.
     Персональная история обновляется на лету в UserState по мере прохода по
     val/test. Markov-переходы — строго между соседними сессиями пользователя."""
+    # Slice before counting, shifting or constructing the spatial catalogue.
+    if before is not None:
+        train_df = train_df.loc[train_df["start_ts"] < before,
+                                ["user_id", "session_id", "start_ts", "tower_id"]]
     known = train_df[train_df["tower_id"].notna()]
     tower_pop = Counter(known["tower_id"].to_numpy())
     slot_minutes = int(ntc["slot_minutes"])
@@ -272,7 +276,9 @@ def build_train_globals(train_df, towers_df, ntc):
         tv = tv[tv["tower_id"].isin(catalog)]
         for t, la, lo in zip(tv["tower_id"].to_numpy(), tv["lat"].to_numpy(), tv["lon"].to_numpy()):
             tower_pos[t] = (float(la), float(lo))
-        dist_matrix, tower_index = _build_dist_matrix(list(tower_pos), tower_pos)
+        # Sparse training snapshots use dist_km's lazy cache instead of N² matrices.
+        if before is None:
+            dist_matrix, tower_index = _build_dist_matrix(list(tower_pos), tower_pos)
         if _HAVE_SCIPY and len(tv) > 1 and int(ntc["neighbor_top_k"]) > 0:
             la = np.radians(tv["lat"].to_numpy(dtype=float))
             lo = np.radians(tv["lon"].to_numpy(dtype=float))
@@ -451,6 +457,16 @@ def iter_user_queries(df, G, ntc, p_start, p_end, mode, sample_rate=0.0, stats=N
     p_end64 = np.datetime64(pd.Timestamp(p_end))
     has_end = "end_ts" in df.columns
 
+    if train_mode:
+        # Only static coordinates are reused. Each snapshot filters them to
+        # stations already observed strictly before its block.
+        coords = pd.DataFrame(
+            [(t, *xy) for t, xy in G.tower_pos.items()],
+            columns=["tower_id", "lat", "lon"],
+        )
+        snapshots = {}
+        week = np.timedelta64(7, "D")
+
     for user, sub in df.groupby("user_id", sort=False, observed=True):
         if not len(sub):
             continue
@@ -492,7 +508,6 @@ def iter_user_queries(df, G, ntc, p_start, p_end, mode, sample_rate=0.0, stats=N
                 dow = int(dow_arr[i])
                 ts_i_ns = int(ts_i.astype("int64"))
                 # хойстинг: lookup'ы, одинаковые для всех кандидатов запроса
-                trans_state_cur = state.trans.get(None, EMPTY_COUNTER)
                 hour_c = state.hour_c.get(hour, EMPTY_COUNTER)
                 dow_c = state.dow_c.get(dow, EMPTY_COUNTER)
                 for k in range(i, j):
@@ -500,16 +515,6 @@ def iter_user_queries(df, G, ntc, p_start, p_end, mode, sample_rate=0.0, stats=N
                     if cur is None:
                         _inc(stats, "cur_unknown")
                         continue
-                    trans_state_cur = state.trans.get(cur, EMPTY_COUNTER)
-                    markov_cur = G.markov.get(cur, EMPTY_COUNTER)
-                    markov_total_cur = G.markov_total.get(cur, 0)
-                    neighbor_set_cur = G.neighbor_set.get(cur, EMPTY_FROZENSET)
-                    ctx = (G.slot_pop.get(slot, EMPTY_COUNTER), trans_state_cur,
-                           markov_cur, markov_total_cur, neighbor_set_cur,
-                           G.tower_pop.get, G.global_rank.get,
-                           G.total_events, G.n_catalog,
-                           float(ntc["markov_alpha"]), float(ntc["recency_tau_hours"]),
-                           G.dist_km, hour_c, dow_c)
                     n_ts_v = nt[k]
                     if np.isnat(n_ts_v):
                         _inc(stats, "no_next")
@@ -538,6 +543,25 @@ def iter_user_queries(df, G, ntc, p_start, p_end, mode, sample_rate=0.0, stats=N
                             # её «следующая» усечена границей сплита, а не поведением
                             _inc(stats, "cur_crosses_edge")
                             continue
+                    if sample_rate > 0 and not _sample_hit(sid[k], sample_rate):
+                        _inc(stats, "not_sampled")
+                        continue
+                    if train_mode:
+                        block = int((ts_i - p_start64) // week)
+                        if block not in snapshots:
+                            cutoff = pd.Timestamp(p_start64 + block * week)
+                            snapshots[block] = build_train_globals(df, coords, ntc, before=cutoff)
+                        G = snapshots[block]
+                    trans_state_cur = state.trans.get(cur, EMPTY_COUNTER)
+                    markov_cur = G.markov.get(cur, EMPTY_COUNTER)
+                    markov_total_cur = G.markov_total.get(cur, 0)
+                    neighbor_set_cur = G.neighbor_set.get(cur, EMPTY_FROZENSET)
+                    ctx = (G.slot_pop.get(slot, EMPTY_COUNTER), trans_state_cur,
+                           markov_cur, markov_total_cur, neighbor_set_cur,
+                           G.tower_pop.get, G.global_rank.get,
+                           G.total_events, G.n_catalog,
+                           float(ntc["markov_alpha"]), float(ntc["recency_tau_hours"]),
+                           G.dist_km, hour_c, dow_c)
                     if train_mode:
                         if target_mode == "force":
                             cands = collect_candidates(cur, state, G, ntc, slot, target_hint=tgt)
@@ -556,8 +580,6 @@ def iter_user_queries(df, G, ntc, p_start, p_end, mode, sample_rate=0.0, stats=N
                     else:
                         cands = collect_candidates(cur, state, G, ntc, slot)
                     if not cands:
-                        continue
-                    if sample_rate > 0 and not _sample_hit(sid[k], sample_rate):
                         continue
                     q = {
                         "session_id": sid[k],
@@ -954,6 +976,7 @@ def run(config_path="configs/default.yaml", sessions_path=None, out_dir=None,
         "ranker_trained": ranker_model is not None,
         "train_include_target": ntc["train_include_target"],
         "train_rows": train_stats.get("train_rows", 0),
+        "train_globals_policy": "expanding_7d_strict_before_block",
         "train_groups": train_stats.get("train_groups", 0),
         "train_seconds": round(train_seconds, 2),
         "inference_seconds": round(inference_seconds, 2),

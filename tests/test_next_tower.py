@@ -174,7 +174,10 @@ def test_next_tower_training_and_evaluation(tmp_path):
     frame.to_parquet(path)
     meta = NT.run(str(config), str(path), str(tmp_path))
     assert meta["train_include_target"] == "drop"
-    assert meta["train_groups"] == 7
+    # First two targets have never been seen. The first block has no global history.
+    assert meta["train_groups"] == 5
+    assert meta["train_stats"]["train_target_dropped"] == 2
+    assert meta["train_globals_policy"] == "expanding_7d_strict_before_block"
     assert meta["model_metadata"]["save_load_verified"]
     assert meta["model_metadata"]["n_features"] == 21
     assert not NT.verify_next_tower_artifacts(str(tmp_path))
@@ -184,3 +187,69 @@ def test_next_tower_training_and_evaluation(tmp_path):
     assert set(pd.read_parquet(tmp_path / "next_tower_predictions.parquet").session_id) == set(range(24, 31))
     (tmp_path / "catboost_ranker.cbm").unlink()
     assert "missing: catboost_ranker.cbm" in NT.verify_next_tower_artifacts(str(tmp_path))
+
+
+def _june_queries(extra):
+    # One completed T1 -> T2, then two fixed June queries (both targets T1).
+    rows = [
+        sess(1, "past", "2014-06-01 08:00", "T1"),
+        sess(2, "past", "2014-06-01 09:00", "T2"),
+        sess(3, "focus", "2014-06-08 00:00", "T1"),
+        sess(4, "focus", "2014-06-08 01:00", "T1"),
+        sess(5, "focus", "2014-06-08 02:00", "T1"),
+    ]
+    df = pd.DataFrame(rows + extra)
+    cfg = dict(NT.NT_DEFAULTS, train_include_target="drop")
+    # Rebuild the full evaluation snapshot in BOTH runs, just like run().
+    full = NT.build_train_globals(df, towers_df(), cfg)
+    queries = collect(df, full, cfg, "2014-06-01", "2014-10-01", mode="train")
+    return full, {sid: queries[sid][1:] for sid in (3, 4)}
+
+
+def test_september_cannot_change_june_training_candidates_or_features():
+    extra = []
+    for i in range(50):
+        extra.extend([
+            sess(10 + 2 * i, f"late{i}", "2014-09-01 08:00", "T1"),
+            sess(11 + 2 * i, f"late{i}", "2014-09-01 09:00", "T2"),
+        ])
+    extra.append(sess(110, "new", "2014-09-02 00:00", "T5"))
+    before, base = _june_queries([])
+    after, changed = _june_queries(extra)
+    assert (before.markov["T1"]["T2"], after.markov["T1"]["T2"]) == (1, 51)
+    for sid, (cands, features) in base.items():
+        new_cands, new_features = changed[sid]
+        assert features[cands.index("T2")][NT.FIDX["trans_count"]] == 1
+        assert new_features[new_cands.index("T2")][NT.FIDX["trans_count"]] == 1
+        assert cands == new_cands and "T5" not in cands
+        assert all(len(row) == len(NT.FEATURES) for row in features)
+        np.testing.assert_array_equal(features, new_features)
+
+
+def test_training_cutoff_excludes_simultaneous_and_unfinished_transitions():
+    _, base = _june_queries([])
+    _, changed = _june_queries([
+        sess(6, "past", "2014-06-08 00:00", "T5"),
+        sess(7, "past", "2014-06-08 03:00", "T4"),
+    ])
+    assert base[3] == changed[3]
+    # The previous personal visit is visible even within a single block.
+    cands, feats = changed[4]
+    assert feats[cands.index("T1")][NT.FIDX["user_count"]] == 1
+
+
+def test_transition_becomes_available_in_next_block_only():
+    df = pd.DataFrame([
+        sess(1, "history", "2014-06-07 23:00", "T1"),
+        sess(2, "history", "2014-06-08 00:00", "T2"),
+        sess(3, "early", "2014-06-08 01:00", "T1"),
+        sess(4, "early", "2014-06-08 02:00", "T1"),
+        sess(5, "late", "2014-06-15 01:00", "T1"),
+        sess(6, "late", "2014-06-15 02:00", "T1"),
+    ])
+    cfg = dict(NT.NT_DEFAULTS, train_include_target="drop")
+    full = NT.build_train_globals(df, towers_df(), cfg)
+    qs = collect(df, full, cfg, "2014-06-01", "2014-10-01", mode="train")
+    assert "T2" not in qs[3][1]
+    _, cands, features = qs[5]
+    assert features[cands.index("T2")][NT.FIDX["trans_count"]] == 1
