@@ -89,8 +89,8 @@ def run_downtime(config_path="configs/default.yaml", load_dir=None, out_dir=None
     cfg = conf["downtime"]
     seed = conf["seed"]
     custom = load_dir is not None or out_dir is not None
-    load_dir = Path(load_dir or root / "results_load")
-    out = Path(out_dir or root / "results_downtime")
+    load_dir = Path(load_dir or root / conf["paths"].get("load_out_dir", "results_load"))
+    out = Path(out_dir or root / conf["paths"].get("downtime_out_dir", "results_downtime"))
     out.mkdir(parents=True, exist_ok=True)
     split = conf["splits"]
     grid = pd.date_range(
@@ -190,3 +190,6 @@ if __name__ == "__main__":
     p.add_argument("--out-dir")
     args = p.parse_args()
     run_downtime(args.config, args.load_dir, args.out_dir)
+    from src.sync_reports import after_module
+
+    after_module("downtime", args)

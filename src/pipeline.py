@@ -84,9 +84,10 @@ def run_pipeline(
     selected_tasks = _parse_tasks(tasks)
 
     sample = sessions_override is not None
-    separate = sample or out_dir_override is not None
+    smoke = config_path == (root / "configs/load_smoke.yaml").resolve()
+    separate = sample or smoke or out_dir_override is not None
     work = Path(
-        out_dir_override or root / ("results_smoke" if sample else "results_team")
+        out_dir_override or root / ("results_smoke" if sample or smoke else "results_team")
     ).resolve()
     if separate:
         work.mkdir(exist_ok=True, parents=True)
@@ -222,6 +223,12 @@ def run_pipeline(
             upsert_metrics_csv(df.filter(pl.col("task") == task), master, task)
 
     result["master_metrics_csv"] = str(master)
+    if not separate and config_path == (root / "configs/default.yaml").resolve():
+        from src.sync_reports import sync_reports
+
+        if any(result.get(f"{t}_issues") for t in selected_tasks):
+            raise ValueError("Автосверка не пройдена. Публикация отчётов отменена.")
+        result["reports_synced"] = sync_reports(root, result["tasks_executed"])
     print(f"[pipeline] Завершено: {result['tasks_executed']}. Сводные метрики: {master}", flush=True)
     return result
 

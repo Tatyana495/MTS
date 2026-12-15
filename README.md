@@ -135,19 +135,21 @@ data/sessions.parquet · data/towers.parquet · data/coverage_15min.parquet · d
 
 Все значения получены из фактических CSV/JSON артефактов и синхронизированы с [reports/FINAL_METRICS.md](reports/FINAL_METRICS.md) (тестовый период — ноябрь 2014, для кластеризации — `as_of = 2014-10-01`):
 
-| Часть | Задача / срез | Baseline | Итоговый метод | Метрики на test / holdout | Изменение vs baseline | Объём оценки |
-|---|---|---|---|---|---|---|
-| **1** | Длительность сессии (`all`) | `user_hour 28d`: MAE 1 917,91 с (`Global median`: 2 185,24 с) | `Two-stage Long/Short` | MAE **1 609,32 с**, MedAE **614,00 с**, RMSE 2 835,02 с | −16,09% MAE (−26,35% vs Global) | 1 105 935 сессий |
-| **1** | Интервалы `P10–P90` | Номинал 80,00% (`Global`: ширина 8 776 с) | `MultiQuantile + CQR` | Покрытие **78,98%**, ширина 5 301 с, pinball P50 = 822,35 с | −39,6% ширины при покрытии ~79% | 1 105 935 сессий |
-| **2** | Следующая БС (`all`) | `markov`: Hit@1 0,5426, Hit@5 0,7314, MRR@5 0,6144 | `CatBoostRanker` (21 признак, `drop`) | Hit@1 **0,5946**, Hit@3 **0,7975**, Hit@5 **0,8475**, MRR@5 **0,6977** | +11,61 п.п. Hit@5, +0,0833 MRR@5 | 736 683 запросов |
-| **2** | Следующая БС (`changed`) | `user_top`: Hit@1 **0,2263**, Hit@5 0,5996, MRR@5 **0,3674** | `CatBoostRanker` | Hit@1 0,0807, Hit@3 **0,5211**, Hit@5 **0,6390**, MRR@5 0,3053 | +3,93 п.п. Hit@5, но −14,56 п.п. Hit@1 vs `user_top` | 310 796 запросов |
-| **3** | Нагрузка, 15 мин (`all`) | `last`: MAE 0,08824, WAPE 29,98% | `CatBoost MAE (both)` | MAE **0,08395**, RMSE 0,27645, WAPE **28,52%** | −4,86% MAE (`peak` −5,32%, `high >P95` +10,21%) | 8 724 456 пар |
-| **3** | Нагрузка, 60 мин (`all`) | `last`: MAE 0,20021, WAPE 67,99% | `CatBoost MAE (geo5)` | MAE **0,18501**, RMSE 0,49201, WAPE **62,83%** | −7,59% MAE (`peak` −7,03%, `high >P95` +28,01%) | 8 715 330 пар |
-| **4a** | Кластеризация (`1 окт`) | Перебор `K=2..8` | `KMeans (K=4, n_init=50)` | Silhouette **0,2870**, DB **1,1750**, CH **1 728,14** | Максимум holdout CH, seed ARI 0,9954 | 5 043 из 9 481 (53,2%) |
-| **4b** | Аномалии (синтетика v2, 5 seed) | `ECDF Rule`: AP **0,3030 ± 0,0016** | `primary = rule`; `IF` AP 0,1451 ± 0,0030 | Equal-K 1% (`K=7 265`): Rule F1@K **0,3064** vs IF 0,2225 | Rule превосходит IF на всех бюджетах 0,5%–5% | 726 471 переходов |
-| **5** | Простои `early` (`≥60 мин`) | `seasonal`: AP 0,3353, event F1 0,4491, FP/d 2,357 | `CatBoost (history)`, thr=0,40 | AP **0,5351**, event F1 **0,6336** (`P=56,7%`, `R=71,8%`), `advance_recall` **28,64%** | +0,1998 AP, −65,1% FP/tower-day | 1 927 403 решений (136 502 эп.) |
-| **5** | Простои `post15` (`≥60 мин`) | `seasonal`: AP 0,7037, event F1 0,7704, FP/d 0,844 | `CatBoost (history)`, thr=0,40 | AP **0,7957**, event F1 **0,7799** (`P=67,0%`, `R=93,2%`), FP/d **0,689** | +0,0921 AP, −18,4% FP/tower-day | 217 586 эпизодов (136 651 длин.) |
-| **5** | Остаток простоя (`post15`) | `KM`: MAE 277,49 мин, MedAE **60,00 мин** | `CatBoostMAE` | MAE **267,00 мин**, MedAE 67,56 мин, P90 AE **578,92 мин** | −3,78% MAE (уступает по MedAE) | 215 672 полных эпизодов |
+<!-- metrics:begin -->
+| Часть | Задача / сценарий | Baseline | Итоговый метод | Ключевые метрики (test) | Изменение vs baseline | Объём оценки | Ограничения |
+|---|---|---|---|---|---|---|---|
+| **1** | Длительность сессии (точечный прогноз, `all`) | `user_hour 28d`: MAE 1917,91 с (`Global median`: 2185,24 с) | `Two-stage Long/Short` (CatBoost) | MAE **1609,32 с**, MedAE **614,00 с**, RMSE 2835,02 с (`excl. edge`: 1611,73 с) | **−16,09%** MAE (−26,35% vs Global) | 1 105 935 сессий (1 102 259 без правого края) | По RMSE уступает `CatBoost MAE` (2784,29 с) из-за тяжёлого хвоста |
+| **1** | Интервальный прогноз длительности (`P10–P90`) | Номинал 80,00% (`Global quantiles`: 81,13%, ширина 8 776 с) | `CatBoost MultiQuantile + CQR` | Покрытие **78,98%**, ширина 5 301 с, pinball P50 = 822,35 с | Ширина −39,6% vs Global (val_select: 80,22%) | 1 105 935 сессий | Точечный прогноз и интервал строятся отдельными моделями |
+| **2** | Следующая базовая станция (`all`) | `markov`: Hit@1 0,5426, Hit@5 0,7314, MRR@5 0,6144 | `CatBoostRanker` (21 признак, `drop`) | Hit@1 **0,5946**, Hit@3 **0,7975**, Hit@5 **0,8475**, MRR@5 **0,6977** (cand_recall 0,9205) | **+11,61 п.п.** Hit@5, **+0,0833** MRR@5 vs `markov` | 736 683 запросов (735 270 без gap/edge) | 57,8% — повтор текущей станции (`repeated`); отбор непересекающихся пар ретроспективный |
+| **2** | Следующая базовая станция при смене вышки (`changed`) | `user_top`: Hit@1 **0,2263**, Hit@5 0,5996, MRR@5 **0,3674** | `CatBoostRanker` | Hit@1 0,0807, Hit@3 **0,5211**, Hit@5 **0,6390**, MRR@5 0,3053 (cand_recall 0,8116) | **+3,93 п.п.** Hit@5, но **−14,56 п.п.** Hit@1 и −0,0621 MRR@5 vs `user_top` | 310 796 запросов (42,2%) | При смене станции `user_top` превосходит Ranker по Hit@1 и MRR@5 из-за доминирования признака `is_current` |
+| **3** | Нагрузка базовой станции, горизонт 15 мин (`all`) | `last`: MAE 0,08824, WAPE 29,98% | `CatBoost MAE (both)` | MAE **0,08395**, RMSE 0,27645, WAPE **28,52%** | **−4,86%** MAE; часы пик (`peak`): **−5,32%**; `high (>P95)`: **+10,21%** | 8 724 456 пар «станция × 15 мин» | На экстремальных всплесках `> P95` уступает `last` (сглаживание пиков) |
+| **3** | Нагрузка базовой станции, горизонт 60 мин (`all`) | `last`: MAE 0,20021, WAPE 67,99% | `CatBoost MAE (geo5)` | MAE **0,18501**, RMSE 0,49201, WAPE **62,83%** | **−7,59%** MAE; часы пик (`peak`): **−7,03%**; `high (>P95)`: **+28,01%** | 8 715 330 пар «станция × окно» | На экстремальных всплесках `> P95` уступает `last` (+28,01% MAE) |
+| **4a** | Кластеризация пользователей (`as_of = 2014-10-01`) | Перебор `K = 2..8` на train (17 769 профилей) | `KMeans (K=4, n_init=50)` | Holdout: Silhouette **0,2870**, DB **1,1750**, CH **1728,14** (seed ARI 0,9954) | Максимум CH на holdout при `K=4`; устойчивый walk-forward ARI | 5 043 кластеризовано из 9 481 известных (53,19%) | 1 972 мало истории (`<4` сессий), 2 466 неактивны в 28-дн. окне |
+| **4b** | Аномалии перемещений (бенчмарк v2, 5 seed) | `ECDF Rule` (по train ECDF): AP **0,3030 ± 0,0016** | `primary = rule` (выбор по val AP); `IF` (`max_samples=2048`): AP 0,1451 ± 0,0030 | Equal-K 1% (`K=7265`): Rule F1@K **0,3064** vs IF F1@K 0,2225 | ECDF Rule превосходит IF по AP и F1@K на всех бюджетах 0,5%–5% | 726 471 переходов ноября (исключено 1 738 пар через сбой 11–12 окт) | Нет истинной разметки инцидентов; оценка по 5-классовой синтетике |
+| **5** | Раннее предупреждение о простое (`early`, `≥60 мин`) | `seasonal`: AP 0,3353, event F1 0,4491, FP/d 2,357 | `CatBoost (history)`, thr=0,40 | AP **0,5351**, event F1 **0,6336** (`P=56,7%`, `R=71,8%`), `advance_recall` **28,64%**, FP/d 0,823 | **+0,1998** AP, **−65,1%** FP/tower-day; при бюджете 50/сут: `P=90,5%` | 1 927 403 решений (136 502 эпизодов) | Медиана опережения 0 мин; строго до начала 39,90% от TP; тишина ≠ авария |
+| **5** | Подтверждение простоя после 15 мин (`post15`, `≥60 мин`) | `seasonal`: AP 0,7037, event F1 0,7704, FP/d 0,844 | `CatBoost (history)`, thr=0,40 | AP **0,7957**, event F1 **0,7799** (`P=67,0%`, `R=93,2%`), FP/d 0,689 | **+0,0921** AP, **−18,4%** FP/tower-day; при бюджете 50/сут: `P=94,0%` | 217 586 эпизодов (136 651 длинных) | На малоактивных станциях длительная тишина — нормальный профиль спроса |
+| **5** | Прогноз остаточной длительности простоя (`post15`) | `KM`: MAE 277,49 мин, MedAE **60,00 мин**, P90 AE 630,00 мин | `CatBoostMAE` (CatBoost MAE) | MAE **267,00 мин**, MedAE 67,56 мин, P90 AE **578,92 мин**, bias -167,26 мин | **−3,78%** MAE vs KM (уступает по MedAE) | 215 672 полных эпизодов (2 148 неполных исключены) | На хвосте `>24 ч` сильное занижение прогноза (bias -3215 мин) |
+<!-- metrics:end -->
 
 ---
 
@@ -208,11 +210,13 @@ python -m src.prepare_data --config configs/default.yaml
 # 2. Единый запуск всех пяти частей (часть 2 на полном датасете занимает ~106 мин на CPU)
 python -m src.pipeline --config configs/default.yaml
 
-# 3. Дополнительные диагностические отчёты и сборка итоговой таблицы метрик
-python -m src.load_diagnostics --config configs/default.yaml
-python -m src.downtime_diagnostics --config configs/default.yaml
-python -m src.build_final_metrics
+# 3. Проверка опубликованной сводки без записи
+python -m src.build_final_metrics --check
 ```
+
+После успешного запуска с `configs/default.yaml` пайплайн обновляет отчёты выполненных этапов, пересчитывает диагностику нагрузки и простоев для соответствующих этапов и формирует сводки в README и [FINAL_METRICS.md](reports/FINAL_METRICS.md). Для остальных этапов остаются опубликованные данные. Запуски с `--sessions`, `--out-dir` или `load_smoke.yaml` изолированы.
+
+Чтобы обновить отчёты без обучения после отдельных запусков, выполните `python -m src.build_final_metrics`. Команда использует существующие каталоги результатов из `configs/default.yaml`. Для нагрузки и простоев нужны локальные Parquet. Отсутствующий каталог означает, что используется опубликованный снимок этапа. Если каталог есть, но его файлы неполны, сборка остановится до замены отчётов. Модели и Parquet в `reports/` не копируются. Команда `--check` сверяет опубликованные CSV, JSON и обе таблицы, не читая локальные результаты частей 3–5.
 
 ---
 
@@ -222,15 +226,14 @@ python -m src.build_final_metrics
 python -m src.duration --config configs/default.yaml
 python -m src.next_tower --config configs/default.yaml
 python -m src.load --config configs/default.yaml
-python -m src.load_diagnostics --config configs/default.yaml
 python -m src.clustering --config configs/default.yaml
 python -m src.anomalies --config configs/default.yaml
 python -m src.downtime --config configs/default.yaml
-python -m src.downtime_diagnostics --config configs/default.yaml
+python -m src.build_final_metrics
 python -m src.build_final_metrics --check
 ```
 
-Также можно запускать подмножество этапов через оркестратор:
+При запуске `src.load`, `src.clustering`, `src.anomalies` и `src.downtime` из корня проекта со стандартными параметрами публикация выполняется автоматически. Для выборочного пересчёта любой части с обновлением таблиц используйте оркестратор.
 
 ```bash
 python -m src.pipeline --config configs/default.yaml --tasks clustering,anomalies
@@ -278,6 +281,7 @@ src/
   downtime_demo.py,
   downtime_diagnostics.py       # Часть 5: простои, предупреждения и диагностика
   pipeline.py                   # Единый оркестратор пайплайна
+  sync_reports.py               # Синхронизация результатов и отчётов
   build_final_metrics.py        # Автогенерация и проверка reports/FINAL_METRICS.md
   ci_checks.py                  # Автопроверки ноутбуков, ссылок, YAML и Git-состава
 tests/                          # Модульные и интеграционные автотесты

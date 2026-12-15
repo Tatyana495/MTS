@@ -596,6 +596,9 @@ def main() -> None:
     ap.add_argument("--out-dir", default=None)
     args = ap.parse_args()
     run(args.config, args.sessions, args.out_dir)
+    from src.sync_reports import after_module
+
+    after_module("clustering", args)
 
 
 if __name__ == "__main__":

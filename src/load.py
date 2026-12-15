@@ -284,7 +284,7 @@ def run_load(
     data = root / cfg["paths"]["data_dir"]
     out = Path(
         out_dir_override
-        or root / ("results_load_sample" if sessions_override else "results_load")
+        or root / ("results_load_sample" if sessions_override else cfg["paths"].get("load_out_dir", "results_load"))
     )
     out.mkdir(exist_ok=True, parents=True)
     split = cfg["splits"]
@@ -347,3 +347,6 @@ if __name__ == "__main__":
     parser.add_argument("--out-dir", type=Path)
     args = parser.parse_args()
     run_load(args.config, args.sessions, args.out_dir)
+    from src.sync_reports import after_module
+
+    after_module("load", args)

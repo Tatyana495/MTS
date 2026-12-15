@@ -87,31 +87,33 @@ def _lookup(
     return sub.iloc[0]
 
 
+REQUIRED = (
+    "data/data_quality.json",
+    "results_duration/duration_metrics.csv",
+    "results_duration/duration_quantile_metrics.csv",
+    "results_duration/duration_segments.csv",
+    "results_duration/run_manifest.json",
+    "results_next_tower/next_tower_metrics.csv",
+    "results_next_tower/run_manifest.json",
+    "results_next_tower/model_metadata.json",
+    "reports/load/metrics.csv",
+    "reports/load/regime_analysis.csv",
+    "reports/load/run_manifest.json",
+    "reports/clustering/metrics.csv",
+    "reports/clustering/cluster_profiles.csv",
+    "reports/clustering/run_manifest.json",
+    "reports/anomalies/metrics.csv",
+    "reports/anomalies/run_manifest.json",
+    "reports/downtime/metrics.csv",
+    "reports/downtime/budget_analysis.csv",
+    "reports/downtime/regression_error_buckets.csv",
+    "reports/downtime/run_manifest.json",
+)
+
+
 def validate_and_collect(root: Path) -> dict[str, Any]:
     """Читает и валидирует все обязательные CSV и JSON артефакты проекта."""
-    required = [
-        "data/data_quality.json",
-        "results_duration/duration_metrics.csv",
-        "results_duration/duration_quantile_metrics.csv",
-        "results_duration/duration_segments.csv",
-        "results_duration/run_manifest.json",
-        "results_next_tower/next_tower_metrics.csv",
-        "results_next_tower/run_manifest.json",
-        "results_next_tower/model_metadata.json",
-        "reports/load/metrics.csv",
-        "reports/load/regime_analysis.csv",
-        "reports/load/run_manifest.json",
-        "reports/clustering/metrics.csv",
-        "reports/clustering/cluster_profiles.csv",
-        "reports/clustering/run_manifest.json",
-        "reports/anomalies/metrics.csv",
-        "reports/anomalies/run_manifest.json",
-        "reports/downtime/metrics.csv",
-        "reports/downtime/budget_analysis.csv",
-        "reports/downtime/regression_error_buckets.csv",
-        "reports/downtime/run_manifest.json",
-    ]
-    missing = [rel for rel in required if not (root / rel).exists()]
+    missing = [rel for rel in REQUIRED if not (root / rel).exists()]
     if missing:
         raise FileNotFoundError(f"Отсутствуют обязательные файлы для FINAL_METRICS: {missing}")
 
@@ -136,6 +138,7 @@ def validate_and_collect(root: Path) -> dict[str, Any]:
     d_uh28 = _lookup(dm, "duration_metrics.csv", split="test", model="user_hour 28d")
     d_glob = _lookup(dm, "duration_metrics.csv", split="test", model="Global median")
     d_q_cqr = _lookup(dqm, "duration_quantile_metrics.csv", split="test", model="CatBoost MultiQuantile + CQR (signed)")
+    d_q_global = _lookup(dqm, "duration_quantile_metrics.csv", split="test", model="Global quantiles")
     d_q_val = _lookup(dqm, "duration_quantile_metrics.csv", split="val_select", model="CatBoost MultiQuantile + CQR (signed)")
     assert int(d_twostage["n"]) == int(d_uh28["n"]) == int(d_q_cqr["n"]), "Несогласованность n в части 1"
 
@@ -153,6 +156,8 @@ def validate_and_collect(root: Path) -> dict[str, Any]:
         "uh28_medae": _check_finite(d_uh28["MedianAE"], "p1.uh28_medae"),
         "uh28_rmse": _check_finite(d_uh28["RMSE"], "p1.uh28_rmse"),
         "glob_mae": _check_finite(d_glob["MAE"], "p1.glob_mae"),
+        "global_width": _check_finite(d_q_global["mean_width_sec"], "p1.global_width"),
+        "global_coverage": _check_finite(d_q_global["coverage_P10_P90"], "p1.global_coverage"),
         "coverage": _check_finite(d_q_cqr["coverage_P10_P90"], "p1.coverage"),
         "val_coverage": _check_finite(d_q_val["coverage_P10_P90"], "p1.val_coverage"),
         "mean_width": _check_finite(d_q_cqr["mean_width_sec"], "p1.mean_width"),
@@ -390,10 +395,10 @@ def render_markdown(d: dict[str, Any]) -> str:
             f"| По RMSE уступает `CatBoost MAE` ({_fmt_f(p1['cb_rmse'], 2)} с) из-за тяжёлого хвоста |"
         ),
         (
-            f"| **1** | Интервальный прогноз длительности (`P10–P90`) | Номинал 80,00% (`Global quantiles`: 81,13%, ширина 8 776 с) "
+            f"| **1** | Интервальный прогноз длительности (`P10–P90`) | Номинал 80,00% (`Global quantiles`: {_fmt_pct(p1['global_coverage'])}, ширина {_fmt_int(p1['global_width'])} с) "
             f"| `CatBoost MultiQuantile + CQR` "
             f"| Покрытие **{_fmt_pct(p1['coverage'])}**, ширина {_fmt_int(p1['mean_width'])} с, pinball P50 = {_fmt_f(p1['pinball_p50'], 2)} с "
-            f"| Близко к 80% при ширине −39,6% vs Global (val_select: {_fmt_pct(p1['val_coverage'])}) "
+            f"| Ширина {_fmt_signed_pct(p1['mean_width'] / p1['global_width'] - 1, 1)} vs Global (val_select: {_fmt_pct(p1['val_coverage'])}) "
             f"| {_fmt_int(p1['n_test'])} сессий "
             f"| Точечный прогноз и интервал строятся отдельными моделями |"
         ),
@@ -467,7 +472,7 @@ def render_markdown(d: dict[str, Any]) -> str:
             f"| MAE **{_fmt_f(p5['reg_cb']['MAE_min'], 2)} мин**, MedAE {_fmt_f(p5['reg_cb']['MedAE_min'], 2)} мин, P90 AE **{_fmt_f(p5['reg_cb']['P90_AE_min'], 2)} мин**, bias {_fmt_f(p5['reg_cb']['bias_min'], 2)} мин "
             f"| **{_fmt_signed_pct(p5_r_mae)}** MAE vs KM (уступает по MedAE) "
             f"| {_fmt_int(p5['reg_n'])} полных эпизодов ({_fmt_int(p5['tp15']['excluded_regression'])} неполных исключены) "
-            f"| На хвосте `>24 ч` сильное занижение прогноза (bias −3 215 мин) |"
+            f"| На хвосте `>24 ч` сильное занижение прогноза (bias {_fmt_f(p5['buckets'].loc[p5['buckets']['bucket'] == '>1440m', 'bias'].item(), 0)} мин) |"
         ),
         "",
         "---",
@@ -551,6 +556,11 @@ def main(argv: list[str] | None = None) -> int:
 
     root = args.root.resolve()
     out_path = (args.out or (root / "reports" / "FINAL_METRICS.md")).resolve()
+    from src.sync_reports import summary, sync_reports
+
+    if not args.check and args.out is None:
+        sync_reports(root)
+        return 0
     data = validate_and_collect(root)
     content = render_markdown(data)
 
@@ -562,6 +572,11 @@ def main(argv: list[str] | None = None) -> int:
         if existing != content:
             print(f"[FAIL] {out_path} не синхронизирован с актуальными CSV/JSON метриками!", file=sys.stderr)
             return 1
+        if args.out is None:
+            readme = (root / "README.md").read_text(encoding="utf-8")
+            if summary(readme, content) != readme:
+                print("[FAIL] README.md: устарела сводная таблица", file=sys.stderr)
+                return 1
         print(f"[OK] {out_path} актуален и прошёл все проверки согласованности.")
         return 0
 
