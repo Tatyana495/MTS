@@ -86,43 +86,43 @@
   "top_features": [
     {
       "feature": "is_current",
-      "importance": 27.168265746460843
+      "importance": 31.92109386418456
     },
     {
       "feature": "user_share",
-      "importance": 16.05509656799008
+      "importance": 14.357420210266895
     },
     {
       "feature": "user_trans_count",
-      "importance": 7.841477496675613
+      "importance": 8.721612733139954
     },
     {
       "feature": "user_count",
-      "importance": 5.669261226093188
-    },
-    {
-      "feature": "trans_count",
-      "importance": 5.529440371983545
+      "importance": 5.984193089941195
     },
     {
       "feature": "recency_score",
-      "importance": 5.363554879055033
-    },
-    {
-      "feature": "recency_hours",
-      "importance": 5.040647876683176
-    },
-    {
-      "feature": "trans_prob",
-      "importance": 4.654404107544383
+      "importance": 5.5906705414214155
     },
     {
       "feature": "user_hour_count",
-      "importance": 4.344470140971496
+      "importance": 4.2753301295589194
+    },
+    {
+      "feature": "recency_hours",
+      "importance": 4.270853984070392
     },
     {
       "feature": "gap_since_prev_hours",
-      "importance": 3.6129514454543017
+      "importance": 3.570560624010288
+    },
+    {
+      "feature": "trans_count",
+      "importance": 3.1210057629226107
+    },
+    {
+      "feature": "user_total_known",
+      "importance": 2.946211607528591
     }
   ]
 }

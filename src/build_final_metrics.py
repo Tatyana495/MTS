@@ -430,7 +430,7 @@ def render_markdown(d: dict[str, Any]) -> str:
             f"| Hit@1 {_fmt_f(p2['chg_ranker']['hit@1'])}, Hit@3 **{_fmt_f(p2['chg_ranker']['hit@3'])}**, Hit@5 **{_fmt_f(p2['chg_ranker']['hit@5'])}**, MRR@5 {_fmt_f(p2['chg_ranker']['mrr@5'])} (cand_recall {_fmt_f(p2['chg_cand_recall'])}) "
             f"| **{_fmt_signed_pp(p2_chg_h5_ut)}** Hit@5, но **{_fmt_signed_pp(p2_chg_h1_ut)}** Hit@1 и −{_fmt_f(abs(p2_chg_mrr_ut))} MRR@5 vs `user_top` "
             f"| {_fmt_int(p2['n_changed'])} запросов ({_fmt_pct(p2['n_changed'] / p2['n_all'], 1)}) "
-            f"| При смене станции `user_top` превосходит Ranker по Hit@1 и MRR@5 из-за доминирования признака `is_current` |"
+            f"| Важность `is_current` не показывает, как часто модель ставит текущую станцию на первое место. |"
         ),
         (
             f"| **3** | Нагрузка базовой станции, горизонт 15 мин (`all`) | `last`: MAE {_fmt_f(p3['m15_last']['MAE'], 5)}, WAPE {_fmt_pct(p3['m15_last']['WAPE'])} "
