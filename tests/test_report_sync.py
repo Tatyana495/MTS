@@ -100,12 +100,16 @@ def test_full_refresh_runs_diagnostics_in_staging(project, monkeypatch):
         calls.append("load")
         for f in ("regime_analysis.csv", "regime_comparison.png"):
             shutil.copyfile(ROOT / "reports/load" / f, dest / f)
+        for f in ("segment_analysis.csv", "resource_usage.md"):
+            (dest / f).write_text("mock diagnostics", encoding="utf-8")
 
     def downtime(cfg, source, down, dest):
         assert down == project / "results_downtime"
         calls.append("downtime")
         for f in ("budget_analysis.csv", "regression_error_buckets.csv"):
             shutil.copyfile(ROOT / "reports/downtime" / f, dest / f)
+        for f in ("lead_distribution.csv", "regression_comparison.csv", "budget_precision_recall.png"):
+            (dest / f).write_text("mock diagnostics", encoding="utf-8")
 
     monkeypatch.setattr(load_diagnostics, "run_load_diagnostics", load)
     monkeypatch.setattr(downtime_diagnostics, "run_downtime_diagnostics", downtime)

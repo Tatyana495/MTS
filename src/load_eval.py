@@ -60,6 +60,7 @@ def evaluate(
     )
     rows = []
     writer = None
+    info["evaluation_predict_seconds"] = 0.0
     for split, start, stop in [("validation", cut, test), ("test", test, len(grid))]:
         for h, (models, timing, ntrain) in trained.items():
             tic = time.perf_counter()
@@ -100,6 +101,7 @@ def evaluate(
                     )
                     seconds[name] += time.perf_counter() - now
             info["feature_seconds"][key] = feat_seconds
+            info["evaluation_predict_seconds"] += sum(seconds.values())
             scores = {}
             masks = {
                 "all": valid,

@@ -136,6 +136,6 @@
       "regressor": "CatBoostMAE"
     }
   },
-  "seconds": 56.140512999962084,
-  "rss_finish_mb": 989.26171875
+  "seconds": 27.2286979000055,
+  "rss_finish_mb": 1822.49609375
 }

@@ -275,7 +275,7 @@ def fit(y, first, warm, cut, h, cal, prof, networks, cfg, out):
     return models, timings, len(j)
 
 
-def run_load(
+def _run_load(
     config_path="configs/default.yaml", sessions_override=None, out_dir_override=None
 ):
     begin = CLOCK()
@@ -314,12 +314,16 @@ def run_load(
     history = profile(y, cut)
     info["preparation_seconds"] = CLOCK() - begin
     trained = {}
+    fit_start = CLOCK()
     for h in (1, 4):
         trained[h] = fit(y, first, warm, cut, h, cal, frozen, networks, cfg, out)
         print(h, trained[h][1:], flush=True)
+    info["fit_wall_seconds"] = CLOCK() - fit_start
+    info["model_fit_seconds"] = sum(sum(t[1].values()) for t in trained.values())
     from src.load_eval import evaluate
 
-    return evaluate(
+    eval_start = CLOCK()
+    info = evaluate(
         out,
         grid,
         cal,
@@ -338,6 +342,22 @@ def run_load(
         if sessions_override or out_dir_override
         else root / cfg["paths"]["metrics_csv"],
     )
+
+    info["evaluation_wall_seconds"] = CLOCK() - eval_start
+    return info
+
+
+def run_load(config_path="configs/default.yaml", sessions_override=None, out_dir_override=None):
+    import json
+    from src.task35_resources import ResourceMonitor
+    cfg = load_config(config_path)
+    root = Path(config_path).resolve().parent.parent
+    out = Path(out_dir_override or root / ("results_load_sample" if sessions_override else cfg["paths"].get("load_out_dir", "results_load")))
+    with ResourceMonitor() as monitor:
+        info = _run_load(config_path, sessions_override, out_dir_override)
+    info.update(monitor.metadata())
+    (out / "run_manifest.json").write_text(json.dumps(info, indent=2), encoding="utf-8")
+    return info
 
 
 if __name__ == "__main__":

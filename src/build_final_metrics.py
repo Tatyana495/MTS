@@ -468,7 +468,7 @@ def render_markdown(d: dict[str, Any]) -> str:
             f"| **5** | Раннее предупреждение о простое (`early`, `≥60 мин`) | `seasonal`: AP {_fmt_f(p5['early_base']['AP'])}, event F1 {_fmt_f(p5['early_base']['event_F1'])}, FP/d {_fmt_f(p5['early_base']['false_per_tower_day'], 3)} "
             f"| `CatBoost ({p5['sel_early']})`, thr={_fmt_f(p5['early_thr'], 2)} "
             f"| AP **{_fmt_f(p5['early_cb']['AP'])}**, event F1 **{_fmt_f(p5['early_cb']['event_F1'])}** (`P={_fmt_pct(p5['early_cb']['event_precision'], 1)}`, `R={_fmt_pct(p5['early_cb']['event_recall'], 1)}`), `advance_recall` **{_fmt_pct(p5['early_cb']['advance_recall'])}**, FP/d {_fmt_f(p5['early_cb']['false_per_tower_day'], 3)} "
-            f"| **+{_fmt_f(p5_e_ap)}** AP, **{_fmt_signed_pct(p5_e_fp, 1)}** FP/tower-day; при бюджете 50/сут: `P={_fmt_pct(b50_e['precision'], 1)}` "
+            f"| **+{_fmt_f(p5_e_ap)}** AP, **{_fmt_signed_pct(p5_e_fp, 1)}** FP/tower-day; при номинальном бюджете 50/сут: `P={_fmt_pct(b50_e['precision'], 1)}`, `R={_fmt_pct(b50_e['recall'], 2)}` "
             f"| {_fmt_int(p5['te']['rows'] - p5['te']['unknown'])} решений ({_fmt_int(p5['te']['eligible_events'])} эпизодов) "
             f"| Медиана опережения {_fmt_f(p5['early_cb']['median_lead_min'], 0)} мин; строго до начала {_fmt_pct(p5['early_cb']['share_before_start'])} от TP; тишина ≠ авария |"
         ),
@@ -476,7 +476,7 @@ def render_markdown(d: dict[str, Any]) -> str:
             f"| **5** | Подтверждение простоя после 15 мин (`post15`, `≥60 мин`) | `seasonal`: AP {_fmt_f(p5['post15_base']['AP'])}, event F1 {_fmt_f(p5['post15_base']['event_F1'])}, FP/d {_fmt_f(p5['post15_base']['false_per_tower_day'], 3)} "
             f"| `CatBoost ({p5['sel_post15']})`, thr={_fmt_f(p5['post15_thr'], 2)} "
             f"| AP **{_fmt_f(p5['post15_cb']['AP'])}**, event F1 **{_fmt_f(p5['post15_cb']['event_F1'])}** (`P={_fmt_pct(p5['post15_cb']['event_precision'], 1)}`, `R={_fmt_pct(p5['post15_cb']['event_recall'], 1)}`), FP/d {_fmt_f(p5['post15_cb']['false_per_tower_day'], 3)} "
-            f"| **+{_fmt_f(p5_p_ap)}** AP, **{_fmt_signed_pct(p5_p_fp, 1)}** FP/tower-day; при бюджете 50/сут: `P={_fmt_pct(b50_p['precision'], 1)}` "
+            f"| **+{_fmt_f(p5_p_ap)}** AP, **{_fmt_signed_pct(p5_p_fp, 1)}** FP/tower-day; при номинальном бюджете 50/сут: `P={_fmt_pct(b50_p['precision'], 1)}`, `R={_fmt_pct(b50_p['recall'], 2)}` "
             f"| {_fmt_int(p5['tp15']['rows'] - p5['tp15']['unknown'])} эпизодов ({_fmt_int(p5['tp15']['eligible_events'])} длинных) "
             f"| На малоактивных станциях длительная тишина — нормальный профиль спроса |"
         ),

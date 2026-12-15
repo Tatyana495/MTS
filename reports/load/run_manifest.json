@@ -5,19 +5,21 @@
   "bins": 17568,
   "coverage": [
     {
-      "observation_status": "observed_nominal",
-      "len": 17463
-    },
-    {
       "observation_status": "suspected_data_gap",
       "len": 93
     },
     {
       "observation_status": "right_truncated_edge",
       "len": 12
+    },
+    {
+      "observation_status": "observed_nominal",
+      "len": 17463
     }
   ],
-  "preparation_seconds": 28.200117100030184,
+  "preparation_seconds": 11.187049899992417,
+  "fit_wall_seconds": 93.25309189999825,
+  "model_fit_seconds": 91.50834979997308,
   "peak_hours": [
     13,
     17,
@@ -65,11 +67,22 @@
     "60m": 600000
   },
   "feature_seconds": {
-    "validation_15m": 19.10214469989296,
-    "validation_60m": 19.987086900509894,
-    "test_15m": 19.40044719981961,
-    "test_60m": 19.96356220031157
+    "validation_15m": 8.765046399959829,
+    "validation_60m": 8.641766099986853,
+    "test_15m": 8.40093169992906,
+    "test_60m": 8.660001700016437
   },
-  "seconds": 361.38762519997545,
-  "rss_at_finish_mb": 1631.15625
+  "evaluation_predict_seconds": 11.616841600494809,
+  "seconds": 160.97659619999467,
+  "rss_at_finish_mb": 2246.76953125,
+  "evaluation_wall_seconds": 56.54124520000187,
+  "rss_sampled_peak_mb": 2952.56640625,
+  "rss_sampling_interval_seconds": 0.1,
+  "environment": {
+    "python": "3.13.9",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "processor": "AMD64 Family 26 Model 68 Stepping 0, AuthenticAMD",
+    "logical_cpus": 32,
+    "catboost_threads": 5
+  }
 }
