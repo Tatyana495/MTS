@@ -34,4 +34,3 @@ jobs:
         run: python -m pytest -q -rs tests/
       - name: Verify notebooks, links, configs, tracked files, and FINAL_METRICS
         run: python -m src.ci_checks
-
