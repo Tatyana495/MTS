@@ -452,8 +452,187 @@ def test_run_pipeline_smoke(tmp_path):
     assert os.path.exists(tmp_path / "metrics.csv")
 
     df_out = pl.read_parquet(out_dir / "anomalies.parquet")
-    for col in ("is_alert", "iso_alert", "anomaly_score", "rule_score", "reason_code"):
+    for col in ("is_alert", "iso_alert", "anomaly_score", "rule_score", "iso_score", "is_alert_rule", "rule_alert_budget", "reason_code"):
         assert col in df_out.columns
     assert manifest["benchmark_version"] == "v2_domain_valid_non_circular"
+    assert manifest["primary_detector"] == manifest["primary_detector_by_val_ap"]
     assert "stability_mean_std" in manifest
     assert "budget_comparison" in manifest
+    assert "budget_comparison_equal_k" in manifest
+
+
+# =========================================================
+# 7. РЕГРЕССИОННЫЕ ТЕСТЫ ПРОПУСКОВ ПОКРЫТИЯ, NaN И EQUAL-K
+# =========================================================
+def _make_session_row(
+    uid: str,
+    sid: str,
+    start_ts: datetime,
+    end_ts: datetime,
+    tid: str,
+    lat: float,
+    lon: float,
+    split: str = "validation",
+    touches_gap: bool = False,
+    right_edge: bool = False,
+) -> dict:
+    return {
+        "user_id": uid,
+        "session_id": sid,
+        "start_ts": start_ts,
+        "end_ts": end_ts,
+        "tower_id": tid,
+        "lat": lat,
+        "lon": lon,
+        "split": split,
+        "touches_suspected_gap": touches_gap,
+        "in_right_truncated_edge": right_edge,
+    }
+
+
+def test_build_transitions_gap_completely_between_valid_sessions():
+    """Воспроизведение ошибки 10.1: пропуск полностью между двумя валидными сессиями."""
+    gap = (datetime(2014, 10, 11, 23, 45), datetime(2014, 10, 12, 23, 0))
+    df = pl.DataFrame(
+        [
+            _make_session_row("u1", "s1", datetime(2014, 10, 11, 23, 0), datetime(2014, 10, 11, 23, 30), "t1", 31.1, 121.1),
+            _make_session_row("u1", "s2", datetime(2014, 10, 12, 23, 15), datetime(2014, 10, 12, 23, 45), "t2", 31.2, 121.2),
+        ]
+    )
+    # Без передачи gap_intervals старая логика пропускала пару с gap_sec = 85500
+    assert a.build_transitions(df, max_gap_hours=48.0, gap_intervals=None).height == 1
+    # С учётом зарегистрированного пропуска пара исключается
+    assert a.build_transitions(df, max_gap_hours=48.0, gap_intervals=[gap]).height == 0
+
+
+def test_build_transitions_gap_overlap_first_and_second_session():
+    """Пересечение первой или второй сессии с пропуском исключает переход."""
+    gap = (datetime(2014, 10, 11, 23, 45), datetime(2014, 10, 12, 23, 0))
+    df = pl.DataFrame(
+        [
+            # u1: первая сессия пересекает начало пропуска
+            _make_session_row("u1", "s1", datetime(2014, 10, 11, 23, 30), datetime(2014, 10, 12, 0, 15), "t1", 31.1, 121.1, touches_gap=True),
+            _make_session_row("u1", "s2", datetime(2014, 10, 12, 23, 30), datetime(2014, 10, 12, 23, 50), "t2", 31.2, 121.2, touches_gap=False),
+            # u2: вторая сессия пересекает конец пропуска
+            _make_session_row("u2", "s3", datetime(2014, 10, 11, 22, 0), datetime(2014, 10, 11, 22, 30), "t1", 31.1, 121.1, touches_gap=False),
+            _make_session_row("u2", "s4", datetime(2014, 10, 12, 22, 45), datetime(2014, 10, 12, 23, 15), "t2", 31.2, 121.2, touches_gap=True),
+        ]
+    )
+    assert a.build_transitions(df, max_gap_hours=48.0, gap_intervals=[gap]).height == 0
+
+
+def test_build_transitions_touching_gap_boundary_without_overlap():
+    """Касание границ пропуска без строгого пересечения допустимо."""
+    gap = (datetime(2014, 10, 11, 23, 45), datetime(2014, 10, 12, 23, 0))
+    df = pl.DataFrame(
+        [
+            # Пара ДО пропуска: заканчивается ровно на gs (23:45)
+            _make_session_row("u1", "s1", datetime(2014, 10, 11, 22, 0), datetime(2014, 10, 11, 22, 30), "t1", 31.1, 121.1),
+            _make_session_row("u1", "s2", datetime(2014, 10, 11, 23, 45), datetime(2014, 10, 11, 23, 45), "t2", 31.2, 121.2),
+            # Пара ПОСЛЕ пропуска: начинается ровно с ge (23:00)
+            _make_session_row("u2", "s3", datetime(2014, 10, 12, 22, 30), datetime(2014, 10, 12, 23, 0), "t1", 31.1, 121.1),
+            _make_session_row("u2", "s4", datetime(2014, 10, 12, 23, 30), datetime(2014, 10, 12, 23, 45), "t2", 31.2, 121.2),
+        ]
+    )
+    tr = a.build_transitions(df, max_gap_hours=48.0, gap_intervals=[gap])
+    assert tr.height == 2
+    assert set(tr["session_id"].to_list()) == {"s2", "s4"}
+
+
+def test_build_transitions_multiple_gaps_no_gaps_and_split_boundaries():
+    """Несколько пропусков, отсутствие пропусков и переходы через границы train/validation/test."""
+    gaps = [
+        (datetime(2014, 7, 5, 1, 0), datetime(2014, 7, 5, 4, 0)),
+        (datetime(2014, 10, 11, 23, 45), datetime(2014, 10, 12, 23, 0)),
+    ]
+    df = pl.DataFrame(
+        [
+            # Пересекает первый пропуск (train)
+            _make_session_row("u1", "s1", datetime(2014, 7, 5, 0, 0), datetime(2014, 7, 5, 0, 30), "t1", 31.1, 121.1, "train"),
+            _make_session_row("u1", "s2", datetime(2014, 7, 5, 4, 30), datetime(2014, 7, 5, 5, 0), "t2", 31.2, 121.2, "train"),
+            # Валидный переход в train без пропуска
+            _make_session_row("u1", "s3", datetime(2014, 7, 5, 6, 0), datetime(2014, 7, 5, 6, 30), "t3", 31.3, 121.3, "train"),
+            # Граница train -> validation (исключается)
+            _make_session_row("u2", "s4", datetime(2014, 9, 30, 23, 0), datetime(2014, 9, 30, 23, 30), "t1", 31.1, 121.1, "train"),
+            _make_session_row("u2", "s5", datetime(2014, 10, 1, 0, 30), datetime(2014, 10, 1, 1, 0), "t2", 31.2, 121.2, "validation"),
+            # Пересекает второй пропуск (validation)
+            _make_session_row("u3", "s6", datetime(2014, 10, 11, 22, 0), datetime(2014, 10, 11, 22, 30), "t1", 31.1, 121.1, "validation"),
+            _make_session_row("u3", "s7", datetime(2014, 10, 13, 0, 0), datetime(2014, 10, 13, 0, 30), "t2", 31.2, 121.2, "validation"),
+            # Граница validation -> test (исключается)
+            _make_session_row("u4", "s8", datetime(2014, 10, 31, 23, 0), datetime(2014, 10, 31, 23, 30), "t1", 31.1, 121.1, "validation"),
+            _make_session_row("u4", "s9", datetime(2014, 11, 1, 0, 30), datetime(2014, 11, 1, 1, 0), "t2", 31.2, 121.2, "test"),
+        ]
+    )
+    # С пропусками остаётся только s2 -> s3
+    tr_g = a.build_transitions(df, max_gap_hours=48.0, gap_intervals=gaps)
+    assert tr_g["session_id"].to_list() == ["s3"]
+    # При пустом списке пропусков остаются 3 внутрисплитовых пары (s2, s3, s7), межсплитовые s5/s9 всё равно отброшены
+    tr_no_g = a.build_transitions(df, max_gap_hours=48.0, gap_intervals=[])
+    assert set(tr_no_g["session_id"].to_list()) == {"s2", "s3", "s7"}
+
+
+def test_load_gap_intervals_from_coverage_parquet_and_quality_json(tmp_path):
+    """Загрузка интервалов пропусков из coverage_15min.parquet и fallback на data_quality.json."""
+    t0 = datetime(2014, 10, 11, 23, 30)
+    cov = pl.DataFrame(
+        {
+            "bin_start": [t0 + timedelta(minutes=15 * i) for i in range(6)],
+            "is_suspected_gap": [False, True, True, False, True, False],
+        }
+    )
+    cov_path = tmp_path / "coverage_15min.parquet"
+    cov.write_parquet(cov_path)
+    ivs = a.load_gap_intervals(data_dir=tmp_path)
+    assert ivs == [
+        (t0 + timedelta(minutes=15), t0 + timedelta(minutes=45)),
+        (t0 + timedelta(minutes=60), t0 + timedelta(minutes=75)),
+    ]
+
+    cov_path.unlink()
+    dq_path = tmp_path / "data_quality.json"
+    dq_path.write_text(
+        '{"detected_gap_intervals": [{"start": "2014-10-11T23:45:00", "end": "2014-10-12T23:00:00"}]}',
+        encoding="utf-8",
+    )
+    ivs_json = a.load_gap_intervals(data_dir=tmp_path)
+    assert ivs_json == [(datetime(2014, 10, 11, 23, 45), datetime(2014, 10, 12, 23, 0))]
+
+
+def test_isolation_forest_handles_nan_and_inf_speed():
+    """NaN и inf в speed_kmh не вызывают ошибок и дают конечные скоры."""
+    rng = np.random.default_rng(42)
+    n = 400
+    speed = rng.uniform(0.0, 60.0, n).tolist()
+    speed[0] = None
+    speed[1] = float("nan")
+    speed[2] = float("inf")
+    speed[300] = None
+    df = pl.DataFrame(
+        {
+            "split": ["train"] * 300 + ["validation"] * 100,
+            "is_moved": rng.integers(0, 2, n).tolist(),
+            "speed_kmh": speed,
+            "log_dist": rng.uniform(0.0, 3.0, n).tolist(),
+        }
+    )
+    out, _, thr = a.run_isolation_forest(
+        df, features=["is_moved", "speed_kmh", "log_dist"], n_estimators=10, max_samples=64
+    )
+    assert np.isfinite(thr)
+    assert np.all(np.isfinite(out["iso_score"].to_numpy()))
+
+
+def test_equal_k_budget_identical_alert_count():
+    """Equal-K сравнение гарантирует строго одинаковое число алертов K для всех детекторов."""
+    rng = np.random.default_rng(7)
+    n = 1000
+    y = np.zeros(n, dtype=bool)
+    y[:10] = True
+    cls = np.zeros(n, dtype=np.int8)
+    cls[:10] = 1
+    s1 = rng.uniform(0, 1, n)
+    s2 = rng.uniform(0, 1, n)
+    r1 = a.evaluate_equal_k_budget(y, cls, s1, budget=0.01)
+    r2 = a.evaluate_equal_k_budget(y, cls, s2, budget=0.01)
+    assert r1["n_alerts"] == r2["n_alerts"] == 10
+    assert r1["k"] == r2["k"] == 10

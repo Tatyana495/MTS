@@ -6,9 +6,11 @@
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import os
 import time
+from pathlib import Path
 from typing import Any
 
 import joblib
@@ -39,9 +41,86 @@ SYNTHETIC_CLASS_NAMES = {
 
 
 # 1. Пары последовательных сессий
-def build_transitions(sessions: pl.DataFrame, max_gap_hours: float = 48.0) -> pl.DataFrame:
+def load_gap_intervals(
+    data_dir: str | Path | None = None,
+    coverage_15min_path: str | Path | None = None,
+    data_quality_path: str | Path | None = None,
+) -> list[tuple[dt.datetime, dt.datetime]]:
+    """Загружает зарегистрированные интервалы сбоя покрытия из coverage_15min.parquet
+    или data_quality.json без жёсткого указания конкретных дат."""
+    cov_path = Path(coverage_15min_path) if coverage_15min_path else (
+        Path(data_dir) / "coverage_15min.parquet" if data_dir else None
+    )
+    if cov_path is not None and cov_path.exists():
+        cov = pl.read_parquet(cov_path).sort("bin_start")
+        if "is_suspected_gap" in cov.columns:
+            gap_mask = pl.col("is_suspected_gap").fill_null(False)
+        elif "observation_status" in cov.columns:
+            gap_mask = pl.col("observation_status") == "suspected_data_gap"
+        else:
+            gap_mask = pl.lit(False)
+        gap_bins = cov.filter(gap_mask)["bin_start"].to_list()
+        if not gap_bins:
+            return []
+        if cov.height >= 2:
+            diffs = cov["bin_start"].diff().drop_nulls()
+            step = diffs.min() if diffs.len() > 0 else dt.timedelta(minutes=15)
+            if not isinstance(step, dt.timedelta) or step <= dt.timedelta(0):
+                step = dt.timedelta(minutes=15)
+        else:
+            step = dt.timedelta(minutes=15)
+        intervals: list[tuple[dt.datetime, dt.datetime]] = []
+        cur_s = gap_bins[0]
+        cur_e = cur_s + step
+        for b in gap_bins[1:]:
+            if b == cur_e:
+                cur_e = b + step
+            else:
+                intervals.append((cur_s, cur_e))
+                cur_s = b
+                cur_e = b + step
+        intervals.append((cur_s, cur_e))
+        return intervals
+
+    dq_path = Path(data_quality_path) if data_quality_path else (
+        Path(data_dir) / "data_quality.json" if data_dir else None
+    )
+    if dq_path is not None and dq_path.exists():
+        dq = json.loads(dq_path.read_text(encoding="utf-8"))
+        out: list[tuple[dt.datetime, dt.datetime]] = []
+        for item in dq.get("detected_gap_intervals", []):
+            out.append((dt.datetime.fromisoformat(item["start"]), dt.datetime.fromisoformat(item["end"])))
+        return out
+    return []
+
+
+def _align_ts_to_dtype(ts: dt.datetime, dtype: pl.DataType) -> pl.Expr:
+    """Приводит Python datetime к точному типу (unit + tz) столбца Polars."""
+    tz = getattr(dtype, "time_zone", None)
+    if tz is None:
+        if ts.tzinfo is not None:
+            ts = ts.replace(tzinfo=None)
+    else:
+        if ts.tzinfo is None:
+            from zoneinfo import ZoneInfo
+
+            ts = ts.replace(tzinfo=ZoneInfo(tz))
+    return pl.lit(ts).cast(dtype)
+
+
+def build_transitions(
+    sessions: pl.DataFrame,
+    max_gap_hours: float = 48.0,
+    gap_intervals: list[tuple[dt.datetime, dt.datetime]] | None = None,
+) -> pl.DataFrame:
     """Строит валидные последовательные переходы пользователя (prev -> curr)
-    внутри одного сплита без склейки через сбои покрытия и правый край."""
+    внутри одного сплита без склейки через сбои покрытия и правый край.
+
+    Если переданы gap_intervals (из coverage_15min.parquet / data_quality.json),
+    дополнительно исключаются пары, у которых межусессионный интервал
+    (prev_end_ts, start_ts) строго пересекается с любым зарегистрированным
+    пропуском покрытия (prev_end_ts < gap_end и start_ts > gap_start).
+    """
     if sessions.height == 0:
         return pl.DataFrame(
             schema={
@@ -100,6 +179,16 @@ def build_transitions(sessions: pl.DataFrame, max_gap_hours: float = 48.0) -> pl
         & ((pl.col("start_ts") - pl.col("prev_end_ts")).dt.total_seconds() / 3600.0 <= max_gap_hours)
         & (pl.col("split") == pl.col("prev_split"))
     )
+
+    # 3б. Исключение пар, чей интервал (prev_end_ts, start_ts) пересекает зарегистрированный пропуск
+    if gap_intervals and t.height > 0:
+        dt_type = t.schema["start_ts"]
+        crosses_gap = pl.lit(False)
+        for gs, ge in gap_intervals:
+            gs_lit = _align_ts_to_dtype(gs, dt_type)
+            ge_lit = _align_ts_to_dtype(ge, dt_type)
+            crosses_gap = crosses_gap | ((pl.col("prev_end_ts") < ge_lit) & (pl.col("start_ts") > gs_lit))
+        t = t.filter(~crosses_gap)
 
     # 4. Haversine (с защитой clip(0, 1) от численной ошибки sqrt)
     r_earth = 6371.0
@@ -328,6 +417,13 @@ def compute_rule_continuous_score(df: pl.DataFrame, ref: dict[str, Any]) -> np.n
 
 
 # 4. Isolation Forest: обучение на train, порог на октябре
+def _prepare_if_matrix(df: pl.DataFrame, features: list[str]) -> np.ndarray:
+    """Формирует конечную float64-матрицу без NaN/inf для совместимости
+    со всеми версиями scikit-learn (включая speed_kmh = null при gap < 60 с)."""
+    x = df.select(features).to_numpy().astype(np.float64, copy=True)
+    return np.nan_to_num(x, nan=0.0, posinf=1000.0, neginf=0.0)
+
+
 def run_isolation_forest(
     t: pl.DataFrame,
     features: list[str] | None = None,
@@ -349,7 +445,7 @@ def run_isolation_forest(
     eff_max_samples = (
         min(int(max_samples), train.height) if isinstance(max_samples, int) else max_samples
     )
-    x_train = train.select(features).to_numpy()
+    x_train = _prepare_if_matrix(train, features)
     iso = IsolationForest(
         n_estimators=n_estimators,
         max_samples=eff_max_samples,
@@ -362,10 +458,10 @@ def run_isolation_forest(
     oct_ = t.filter(pl.col("split") == october_split)
     if oct_.height == 0:
         raise ValueError(f"Нет строк для split='{october_split}' для калибровки порога IF")
-    scores_oct = -iso.score_samples(oct_.select(features).to_numpy())
+    scores_oct = -iso.score_samples(_prepare_if_matrix(oct_, features))
     threshold = float(np.quantile(scores_oct, 1.0 - alert_budget))
 
-    scores_all = -iso.score_samples(t.select(features).to_numpy())
+    scores_all = -iso.score_samples(_prepare_if_matrix(t, features))
     return (
         t.with_columns(
             [
@@ -680,6 +776,27 @@ def evaluate_detector_metrics(
     }
 
 
+def evaluate_equal_k_budget(
+    y_true: np.ndarray,
+    cls: np.ndarray,
+    score: np.ndarray,
+    budget: float,
+) -> dict[str, Any]:
+    """Оценка Precision@K, Recall@K, F1@K при строго одинаковом числе предупреждений K
+    для всех сравниваемых детекторов (top-K по непрерывному score)."""
+    n = len(score)
+    if n == 0:
+        return evaluate_detector_metrics(y_true, cls, score, np.zeros(0, dtype=bool))
+    k = max(1, min(n, int(round(n * budget))))
+    # Детерминированный выбор ровно K наибольших значений score
+    order = np.argsort(-score, kind="mergesort")
+    alert = np.zeros(n, dtype=bool)
+    alert[order[:k]] = True
+    res = evaluate_detector_metrics(y_true, cls, score, alert)
+    res["k"] = int(k)
+    return res
+
+
 def _atomic_write_csv(df: pd.DataFrame, path: str) -> None:
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     tmp = path + ".tmp"
@@ -714,7 +831,15 @@ def run(
     run_sensitivity = bool(an.get("run_sensitivity", True))
 
     s = pl.read_parquet(sessions_path)
-    transitions = build_transitions(s, max_gap_hours=max_gap_hours)
+    data_dir = Path(cfg["paths"]["data_dir"])
+    sess_dir = Path(sessions_path).resolve().parent
+    gap_intervals = load_gap_intervals(data_dir=sess_dir)
+    if not gap_intervals and sess_dir != data_dir.resolve():
+        gap_intervals = load_gap_intervals(data_dir=data_dir)
+    transitions_no_gap_check = build_transitions(s, max_gap_hours=max_gap_hours, gap_intervals=None)
+    transitions = build_transitions(s, max_gap_hours=max_gap_hours, gap_intervals=gap_intervals)
+    n_dropped_crossing_gap = int(transitions_no_gap_check.height - transitions.height)
+    del transitions_no_gap_check
     transitions = add_transition_features(transitions, alpha=alpha)
 
     train_tr = transitions.filter(pl.col("split") == "train")
@@ -730,6 +855,12 @@ def run(
     # Калибровка порогов rule_score на validation (октябрь) для бюджетов
     rule_scores_oct = transitions.filter(pl.col("split") == october_split)["rule_score"].to_numpy()
     rule_budget_thrs = {b: float(np.quantile(rule_scores_oct, 1.0 - b)) for b in budgets}
+    rule_thr_work = rule_budget_thrs.get(
+        alert_budget, float(np.quantile(rule_scores_oct, 1.0 - alert_budget))
+    )
+    transitions = transitions.with_columns(
+        (pl.col("rule_score") > rule_thr_work).alias("rule_alert_budget")
+    )
 
     # 2. Опциональная проверка чувствительности Isolation Forest СТРОГО на validation
     train_stats = compute_train_domain_stats(train_tr, max_gap_hours=max_gap_hours, geo_box=geo_box)
@@ -745,9 +876,9 @@ def run(
             geo_box=geo_box,
             alpha=alpha,
         )
-        x_val_syn = syn_val_ref.select(features).to_numpy()
-        x_oct_clean = oct_tr.select(features).to_numpy()
-        x_tr_np = train_tr.select(features).to_numpy()
+        x_val_syn = _prepare_if_matrix(syn_val_ref, features)
+        x_oct_clean = _prepare_if_matrix(oct_tr, features)
+        x_tr_np = _prepare_if_matrix(train_tr, features)
         # Ограниченная обоснованная сетка (без перебора по тесту!)
         grid_candidates = [
             (50, 256, "auto"),
@@ -811,9 +942,12 @@ def run(
         q=an.get("reason_quantiles"),
     )
 
-    # 5. Многосидовая оценка на новом доменно-валидном бенчмарке (validation + test)
+    # 5. Многосидовая оценка на доменно-валидном бенчмарке (validation + test)
+    # Отдельно фиксируем: (а) рабочие пороги, откалиброванные на октябре;
+    # (б) фиксированные октябрьские бюджеты; (в) строго одинаковое число алертов K (top-K).
     syn_rows: list[dict[str, Any]] = []
-    budget_summary: dict[str, Any] = {}
+    budget_summary_oct: dict[str, Any] = {}
+    budget_summary_equal_k: dict[str, Any] = {}
     per_class_summary: dict[str, Any] = {}
     stability_summary: dict[str, Any] = {}
 
@@ -823,7 +957,11 @@ def run(
             continue
 
         seed_runs: dict[str, list[dict[str, Any]]] = {"rule": [], "isolation_forest": []}
-        budget_runs: dict[str, dict[float, list[dict[str, Any]]]] = {
+        budget_runs_oct: dict[str, dict[float, list[dict[str, Any]]]] = {
+            "rule": {b: [] for b in budgets},
+            "isolation_forest": {b: [] for b in budgets},
+        }
+        budget_runs_eqk: dict[str, dict[float, list[dict[str, Any]]]] = {
             "rule": {b: [] for b in budgets},
             "isolation_forest": {b: [] for b in budgets},
         }
@@ -842,7 +980,7 @@ def run(
             sc_rule = compute_rule_continuous_score(syn, rule_ref)
             pred_rule_work = syn["is_alert_rule"].to_numpy()
 
-            x_syn = syn.select(features).to_numpy()
+            x_syn = _prepare_if_matrix(syn, features)
             sc_if = -iso_model.score_samples(x_syn)
             pred_if_work = sc_if > threshold
 
@@ -852,14 +990,20 @@ def run(
             seed_runs["isolation_forest"].append(m_if)
 
             for b in budgets:
-                budget_runs["rule"][b].append(
+                budget_runs_oct["rule"][b].append(
                     evaluate_detector_metrics(y, cls, sc_rule, sc_rule > rule_budget_thrs[b])
                 )
-                budget_runs["isolation_forest"][b].append(
+                budget_runs_oct["isolation_forest"][b].append(
                     evaluate_detector_metrics(y, cls, sc_if, sc_if > iso_budget_thrs[b])
                 )
+                budget_runs_eqk["rule"][b].append(
+                    evaluate_equal_k_budget(y, cls, sc_rule, b)
+                )
+                budget_runs_eqk["isolation_forest"][b].append(
+                    evaluate_equal_k_budget(y, cls, sc_if, b)
+                )
 
-            # Основные строки в metrics.csv фиксируем по главному seed (первый в списке = 42)
+            # Односидовые результаты (главный seed = первый в списке)
             if s_idx == 0:
                 for model_name, metrics_dict in (("rule", m_rule), ("isolation_forest", m_if)):
                     for m_key in ("AP", "precision", "recall", "F1", "alert_rate"):
@@ -867,7 +1011,7 @@ def run(
                             {
                                 "task": "anomalies",
                                 "split": split_name,
-                                "scenario": "synthetic",
+                                "scenario": "synthetic_seed42",
                                 "model": model_name,
                                 "metric": m_key,
                                 "value": float(metrics_dict[m_key]),
@@ -879,15 +1023,16 @@ def run(
                             }
                         )
                     for cname, crec in metrics_dict["per_class_recall"].items():
+                        cid = [k for k, v in SYNTHETIC_CLASS_NAMES.items() if v == cname][0]
                         syn_rows.append(
                             {
                                 "task": "anomalies",
                                 "split": split_name,
-                                "scenario": "synthetic",
+                                "scenario": "synthetic_seed42",
                                 "model": model_name,
                                 "metric": f"recall_{cname}",
                                 "value": float(crec),
-                                "n_evaluable": int((cls == list(SYNTHETIC_CLASS_NAMES.keys())[list(SYNTHETIC_CLASS_NAMES.values()).index(cname)]).sum()),
+                                "n_evaluable": int((cls == cid).sum()),
                                 "n_total": int(len(y)),
                                 "seed": s_val,
                                 "train_seconds": round(train_sec, 4),
@@ -895,10 +1040,11 @@ def run(
                             }
                         )
 
-        # Агрегация mean ± std по сидам
+        # Агрегация mean ± std по всем seed (отдельно от односидовых значений)
         stability_summary[split_name] = {}
         per_class_summary[split_name] = {}
-        budget_summary[split_name] = {}
+        budget_summary_oct[split_name] = {}
+        budget_summary_equal_k[split_name] = {}
         for mname in ("rule", "isolation_forest"):
             runs_m = seed_runs[mname]
             stability_summary[split_name][mname] = {
@@ -908,6 +1054,22 @@ def run(
                 }
                 for k in ("AP", "precision", "recall", "F1", "alert_rate")
             }
+            for k in ("AP", "precision", "recall", "F1", "alert_rate"):
+                syn_rows.append(
+                    {
+                        "task": "anomalies",
+                        "split": split_name,
+                        "scenario": f"synthetic_mean_{len(syn_seeds)}seeds",
+                        "model": mname,
+                        "metric": k,
+                        "value": float(np.mean([r[k] for r in runs_m])),
+                        "n_evaluable": int(part.height),
+                        "n_total": int(part.height),
+                        "seed": seed,
+                        "train_seconds": round(train_sec, 4),
+                        "inference_seconds": 0.0,
+                    }
+                )
             per_class_summary[split_name][mname] = {
                 cname: {
                     "mean": round(float(np.mean([r["per_class_recall"][cname] for r in runs_m])), 6),
@@ -915,22 +1077,23 @@ def run(
                 }
                 for cname in SYNTHETIC_CLASS_NAMES.values()
             }
-            budget_summary[split_name][mname] = {}
+            budget_summary_oct[split_name][mname] = {}
+            budget_summary_equal_k[split_name][mname] = {}
             for b in budgets:
-                br = budget_runs[mname][b]
-                budget_summary[split_name][mname][f"{b*100:.1f}%"] = {
-                    k: round(float(np.mean([r[k] for r in br])), 6)
+                br_oct = budget_runs_oct[mname][b]
+                budget_summary_oct[split_name][mname][f"{b*100:.1f}%"] = {
+                    k: round(float(np.mean([r[k] for r in br_oct])), 6)
                     for k in ("AP", "precision", "recall", "F1", "alert_rate", "n_alerts")
                 }
-                for m_key in ("precision", "recall", "F1"):
+                for m_key in ("precision", "recall", "F1", "alert_rate"):
                     syn_rows.append(
                         {
                             "task": "anomalies",
                             "split": split_name,
-                            "scenario": f"synthetic_budget_{b*100:.1f}pct",
+                            "scenario": f"synthetic_oct_thr_{b*100:.1f}pct_{len(syn_seeds)}seeds",
                             "model": mname,
                             "metric": m_key,
-                            "value": float(np.mean([r[m_key] for r in br])),
+                            "value": float(np.mean([r[m_key] for r in br_oct])),
                             "n_evaluable": int(part.height),
                             "n_total": int(part.height),
                             "seed": seed,
@@ -939,21 +1102,57 @@ def run(
                         }
                     )
 
-    # Выбор основного детектора СТРОГО по validation (AP на обновлённом бенчмарке)
+                br_eqk = budget_runs_eqk[mname][b]
+                budget_summary_equal_k[split_name][mname][f"{b*100:.1f}%"] = {
+                    "k": int(br_eqk[0].get("k", 0)),
+                    "AP": round(float(np.mean([r["AP"] for r in br_eqk])), 6),
+                    "precision_at_k": round(float(np.mean([r["precision"] for r in br_eqk])), 6),
+                    "recall_at_k": round(float(np.mean([r["recall"] for r in br_eqk])), 6),
+                    "F1_at_k": round(float(np.mean([r["F1"] for r in br_eqk])), 6),
+                    "alert_rate": round(float(np.mean([r["alert_rate"] for r in br_eqk])), 6),
+                    "n_alerts": round(float(np.mean([r["n_alerts"] for r in br_eqk])), 1),
+                }
+                for m_key, csv_name in (
+                    ("precision", "precision@k"),
+                    ("recall", "recall@k"),
+                    ("F1", "F1@k"),
+                ):
+                    syn_rows.append(
+                        {
+                            "task": "anomalies",
+                            "split": split_name,
+                            "scenario": f"synthetic_equal_k_{b*100:.1f}pct_{len(syn_seeds)}seeds",
+                            "model": mname,
+                            "metric": csv_name,
+                            "value": float(np.mean([r[m_key] for r in br_eqk])),
+                            "n_evaluable": int(part.height),
+                            "n_total": int(part.height),
+                            "seed": seed,
+                            "train_seconds": round(train_sec, 4),
+                            "inference_seconds": 0.0,
+                        }
+                    )
+
+    # Выбор основного детектора СТРОГО по validation (средний AP по всем сидам на октябре)
     val_stab = stability_summary.get("validation", {})
     val_ap_rule = val_stab.get("rule", {}).get("AP", {}).get("mean", 0.0)
     val_ap_if = val_stab.get("isolation_forest", {}).get("AP", {}).get("mean", 0.0)
     primary_detector = "rule" if val_ap_rule >= val_ap_if else "isolation_forest"
 
-    # 6. Выгрузка anomalies.parquet (сохраняем оба детектора и оба непрерывных скора)
+    # 6. Выгрузка anomalies.parquet — anomaly_score и is_alert согласованы с primary_detector
+    primary_score_col = "rule_score" if primary_detector == "rule" else "iso_score"
+    primary_alert_col = "rule_alert_budget" if primary_detector == "rule" else "iso_alert"
     out = transitions.select(
         [
             "user_id",
             "session_id",
             pl.col("start_ts").alias("event_ts"),
-            pl.col("iso_score").alias("anomaly_score"),
+            pl.col(primary_score_col).alias("anomaly_score"),
+            pl.col(primary_alert_col).alias("is_alert"),
             pl.col("rule_score").alias("rule_score"),
-            pl.col("is_alert_rule").alias("is_alert"),
+            pl.col("iso_score").alias("iso_score"),
+            pl.col("is_alert_rule").alias("is_alert_rule"),
+            pl.col("rule_alert_budget").alias("rule_alert_budget"),
             pl.col("iso_alert").alias("iso_alert"),
             "reason_code",
             "dist_km",
@@ -969,13 +1168,17 @@ def run(
     out_path = os.path.join(out_dir, "anomalies.parquet")
     out.write_parquet(out_path)
 
-    # 7. Observed-метрики (рабочие пороги + сопоставимые бюджеты)
+    # 7. Observed-метрики (рабочие пороги + бюджет 1% по октябрю)
     observed_rows: list[dict[str, Any]] = []
     for split_name in ("validation", "test"):
         part = out.filter(pl.col("split") == split_name)
         if part.height == 0:
             continue
-        for model_name, col in (("rule", "is_alert"), ("isolation_forest", "iso_alert")):
+        for model_name, col in (
+            ("rule", "is_alert_rule"),
+            ("rule_budget_1pct", "rule_alert_budget"),
+            ("isolation_forest", "iso_alert"),
+        ):
             observed_rows.append(
                 {
                     "task": "anomalies",
@@ -1040,37 +1243,56 @@ def run(
             merged = all_rows
         _atomic_write_csv(merged, metrics_path)
 
-    # 9. Манифест (с полным отчётом по сидам, бюджетам, классам и чувствительности IF)
+    # 9. Манифест (с полным отчётом по сидам, фиксированным порогам, equal-K и чувствительности IF)
     val_ = transitions.filter(pl.col("split") == october_split)
     test_ = transitions.filter(pl.col("split") == "test")
+    norm_out_dir = Path(out_dir).as_posix()
     manifest = {
         "module": "anomalies",
         "benchmark_version": "v2_domain_valid_non_circular",
         "primary_detector_by_val_ap": primary_detector,
-        "primary_detector": "baseline_rule",
+        "primary_detector": primary_detector,
+        "primary_score_column": primary_score_col,
+        "primary_alert_column": primary_alert_col,
         "n_transitions": int(transitions.height),
+        "n_transitions_by_split": {
+            str(r["split"]): int(r["len"])
+            for r in transitions.group_by("split").len().sort("split").to_dicts()
+        },
+        "n_transitions_dropped_crossing_gap": n_dropped_crossing_gap,
+        "gap_intervals_applied": [
+            {"start": gs.isoformat(), "end": ge.isoformat()} for gs, ge in gap_intervals
+        ],
         "max_gap_hours": max_gap_hours,
         "threshold_october_q99": threshold,
+        "rule_threshold_october_budget": rule_thr_work,
         "rule_budget_thresholds_october": {f"{b*100:.1f}%": v for b, v in rule_budget_thrs.items()},
         "if_budget_thresholds_october": {f"{b*100:.1f}%": v for b, v in iso_budget_thrs.items()},
         "alert_rate_rule_val": float(val_["is_alert_rule"].mean()) if val_.height else None,
+        "alert_rate_rule_budget_val": float(val_["rule_alert_budget"].mean()) if val_.height else None,
         "alert_rate_if_val": float(val_["iso_alert"].mean()) if val_.height else None,
         "alert_rate_rule_test": float(test_["is_alert_rule"].mean()) if test_.height else None,
+        "alert_rate_rule_budget_test": float(test_["rule_alert_budget"].mean()) if test_.height else None,
         "alert_rate_if_test": float(test_["iso_alert"].mean()) if test_.height else None,
         "n_alerts_rule_test": int(test_["is_alert_rule"].sum()) if test_.height else 0,
+        "n_alerts_rule_budget_test": int(test_["rule_alert_budget"].sum()) if test_.height else 0,
         "n_alerts_if_test": int(test_["iso_alert"].sum()) if test_.height else 0,
         "n_both_test": int((test_["is_alert_rule"] & test_["iso_alert"]).sum()) if test_.height else 0,
+        "n_both_budget_test": int((test_["rule_alert_budget"] & test_["iso_alert"]).sum()) if test_.height else 0,
         "features_if": features,
+        "if_nan_handling": "nan_to_num(nan=0.0, posinf=1000.0, neginf=0.0)",
         "n_estimators": int(chosen_if_params["n_estimators"]),
         "max_samples": chosen_if_params["max_samples"],
         "synthetic_seeds": syn_seeds,
         "synthetic_rate": syn_rate,
         "stability_mean_std": stability_summary,
         "per_class_recall_mean_std": per_class_summary,
-        "budget_comparison": budget_summary,
+        "budget_comparison": budget_summary_oct,
+        "budget_comparison_fixed_oct_threshold": budget_summary_oct,
+        "budget_comparison_equal_k": budget_summary_equal_k,
         "if_sensitivity_validation": sensitivity_rows,
         "train_seconds": round(train_sec, 2),
-        "artifacts": [out_path, os.path.join(out_dir, "isolation_forest.pkl")],
+        "artifacts": [f"{norm_out_dir}/anomalies.parquet", f"{norm_out_dir}/isolation_forest.pkl"],
     }
     with open(os.path.join(out_dir, "run_manifest.json"), "w", encoding="utf-8") as f:
         json.dump(manifest, f, ensure_ascii=False, indent=2)

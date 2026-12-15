@@ -154,9 +154,15 @@ def evaluate_policy(d, x, p, rule, ev, exposure, scenario, cooldown):
         "false_alerts": fp,
         "tower_days": exposure,
     }
-    if scenario == "early" and tp:
-        lead = (ev.s[hits] - d.t.to_numpy()[alert & pos]) * 15
-        scores.update(
-            median_lead_min=np.median(lead), share_before_start=(lead > 0).mean()
-        )
+    if scenario == "early":
+        if tp:
+            lead = (ev.s[hits] - d.t.to_numpy()[alert & pos]) * 15
+            n_before = int((lead > 0).sum())
+            scores.update(
+                median_lead_min=float(np.median(lead)),
+                share_before_start=float(n_before / tp),
+                advance_recall=float(n_before / max(1, len(events))),
+            )
+        else:
+            scores["advance_recall"] = 0.0
     return alert, scores

@@ -117,3 +117,19 @@ def test_causal_partition():
     y[:, 768:] = 9999
     slots, avg, threshold = profile(y, 768)
     assert np.all(slots == 1) and avg[0] == threshold[0] == 1
+
+
+def test_classify_load_regimes():
+    from src.load_diagnostics import classify_load_regimes
+
+    truth = np.array([0.0, 0.5, 1.5, 2.8, 3.5, 0.1])
+    p95 = np.array([2.0, 2.0, 3.0, 3.0, 3.0, 0.0])
+    reg = classify_load_regimes(truth, p95, q50_pos=1.0, q90_pos=2.45)
+    assert reg.tolist() == [
+        "1_zero",
+        "2_low",
+        "3_medium",
+        "4_high_le_P95",
+        "5_extreme_gt_P95",
+        "5_extreme_gt_P95",
+    ]

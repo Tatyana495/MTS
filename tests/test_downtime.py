@@ -102,3 +102,39 @@ def test_local_drop_vs_missing(drop):
     assert len(episodes(a).j) == int(drop == 1)
     a[:, 3:7] = -1
     assert not len(episodes(a).j)
+
+
+def test_advance_recall_strictly_before_start():
+    """advance_recall = unique events alerted strictly before start / eligible_events."""
+    from src.downtime_scores import evaluate_policy
+
+    # 3 вышки, у каждой по 1 длинному простою (4 бина нулей) со стартом на t=6
+    a = np.ones((3, 16), dtype="i1")
+    a[:, 6:10] = 0
+    ev = episodes(a)
+    d = examples(a, ev, 1, 16, "early", h=4, length=4)
+    x = pd.DataFrame(
+        {
+            "hour": np.full(len(d), 12.0),
+            "activity": np.ones(len(d)),
+            "usual_active": np.ones(len(d)),
+        }
+    )
+    # Вышка 0: сигнал на t=4 (lead=30m > 0 — строго заранее)
+    # Вышка 1: сигнал на t=6 (lead=0m — на границе начала, не строго заранее)
+    # Вышка 2: не обнаружена
+    p = np.zeros(len(d), dtype=np.float32)
+    p[(d["j"] == 0) & (d["t"] == 4)] = 0.9
+    p[(d["j"] == 1) & (d["t"] == 6)] = 0.9
+
+    _, stats = evaluate_policy(d, x, p, rule=(0.5, 0.0, 0.0), ev=ev, exposure=1.0, scenario="early", cooldown=4)
+    assert stats["eligible_events"] == 3
+    assert stats["true_events"] == 2
+    assert stats["event_recall"] == pytest.approx(2 / 3)
+    assert stats["share_before_start"] == pytest.approx(1 / 2)
+    assert stats["advance_recall"] == pytest.approx(1 / 3)
+
+    # При отсутствии срабатываний advance_recall = 0.0
+    _, stats_zero = evaluate_policy(d, x, np.zeros(len(d)), rule=(0.5, 0.0, 0.0), ev=ev, exposure=1.0, scenario="early", cooldown=4)
+    assert stats_zero["true_events"] == 0
+    assert stats_zero["advance_recall"] == 0.0
