@@ -91,6 +91,7 @@ REQUIRED = (
     "data/data_quality.json",
     "results_duration/duration_metrics.csv",
     "results_duration/duration_quantile_metrics.csv",
+    "results_duration/cqr_diagnostics.json",
     "results_duration/duration_segments.csv",
     "results_duration/run_manifest.json",
     "results_next_tower/next_tower_metrics.csv",
@@ -137,9 +138,14 @@ def validate_and_collect(root: Path) -> dict[str, Any]:
     d_cb_log = _lookup(dm, "duration_metrics.csv", split="test", model="CatBoost log")
     d_uh28 = _lookup(dm, "duration_metrics.csv", split="test", model="user_hour 28d")
     d_glob = _lookup(dm, "duration_metrics.csv", split="test", model="Global median")
-    d_q_cqr = _lookup(dqm, "duration_quantile_metrics.csv", split="test", model="CatBoost MultiQuantile + CQR (signed)")
+    cqr = json.loads((root / "results_duration/cqr_diagnostics.json").read_text(encoding="utf-8"))
+    delta = _check_finite(cqr["conservative_cqr_delta_sec"], "p1.cqr_delta")
+    if delta < 0:
+        raise ValueError("Консервативная поправка CQR не может быть отрицательной")
+    q_model = "CatBoost MultiQuantile + CQR (conservative)"
+    d_q_cqr = _lookup(dqm, "duration_quantile_metrics.csv", split="test", model=q_model)
     d_q_global = _lookup(dqm, "duration_quantile_metrics.csv", split="test", model="Global quantiles")
-    d_q_val = _lookup(dqm, "duration_quantile_metrics.csv", split="val_select", model="CatBoost MultiQuantile + CQR (signed)")
+    d_q_val = _lookup(dqm, "duration_quantile_metrics.csv", split="val_select", model=q_model)
     assert int(d_twostage["n"]) == int(d_uh28["n"]) == int(d_q_cqr["n"]), "Несогласованность n в части 1"
 
     data["p1"] = {
@@ -158,6 +164,7 @@ def validate_and_collect(root: Path) -> dict[str, Any]:
         "glob_mae": _check_finite(d_glob["MAE"], "p1.glob_mae"),
         "global_width": _check_finite(d_q_global["mean_width_sec"], "p1.global_width"),
         "global_coverage": _check_finite(d_q_global["coverage_P10_P90"], "p1.global_coverage"),
+        "cqr_delta": delta,
         "coverage": _check_finite(d_q_cqr["coverage_P10_P90"], "p1.coverage"),
         "val_coverage": _check_finite(d_q_val["coverage_P10_P90"], "p1.val_coverage"),
         "mean_width": _check_finite(d_q_cqr["mean_width_sec"], "p1.mean_width"),
@@ -341,6 +348,13 @@ def render_markdown(d: dict[str, Any]) -> str:
     p1, p2, p3, p4a, p4b, p5 = d["p1"], d["p2"], d["p3"], d["p4a"], d["p4b"], d["p5"]
     aman = p4b["manifest"]
 
+    delta = p1["cqr_delta"]
+    cqr_note = (
+        "Поправка CQR не изменила границы (delta = 0,0 с)"
+        if delta == 0
+        else f"Поправка CQR расширила интервал (delta = {_fmt_f(delta, 4).rstrip('0').rstrip(',')} с)"
+    )
+
     # Relative deltas
     p1_imp_uh = (p1["twostage_mae"] - p1["uh28_mae"]) / p1["uh28_mae"]
     p1_imp_gl = (p1["twostage_mae"] - p1["glob_mae"]) / p1["glob_mae"]
@@ -400,7 +414,7 @@ def render_markdown(d: dict[str, Any]) -> str:
             f"| Покрытие **{_fmt_pct(p1['coverage'])}**, ширина {_fmt_int(p1['mean_width'])} с, pinball P50 = {_fmt_f(p1['pinball_p50'], 2)} с "
             f"| Ширина {_fmt_signed_pct(p1['mean_width'] / p1['global_width'] - 1, 1)} vs Global (val_select: {_fmt_pct(p1['val_coverage'])}) "
             f"| {_fmt_int(p1['n_test'])} сессий "
-            f"| Точечный прогноз и интервал строятся отдельными моделями |"
+            f"| {cqr_note}. Точечный прогноз строит отдельная модель. |"
         ),
         (
             f"| **2** | Следующая базовая станция (`all`) | `markov`: Hit@1 {_fmt_f(p2['all_markov']['hit@1'])}, Hit@5 {_fmt_f(p2['all_markov']['hit@5'])}, MRR@5 {_fmt_f(p2['all_markov']['mrr@5'])} "

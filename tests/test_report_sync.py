@@ -151,3 +151,17 @@ def test_standalone_cli_publishes_only_standard_runs(project, monkeypatch):
     args.config = "configs/default.yaml"
     sync.after_module("anomalies", args)
     assert "0,1579" in (project / "README.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("delta, expected", [
+    (0.0, "не изменила границы (delta = 0,0 с)"),
+    (0.0125, "расширила интервал (delta = 0,0125 с)"),
+])
+def test_cqr_note_tracks_calibration(project, delta, expected):
+    path = project / "results_duration/cqr_diagnostics.json"
+    diag = json.loads(path.read_text(encoding="utf-8"))
+    diag["conservative_cqr_delta_sec"] = delta
+    path.write_text(json.dumps(diag), encoding="utf-8")
+    assert builder.main(["--root", str(project)]) == 0
+    for doc in ("README.md", "reports/FINAL_METRICS.md"):
+        assert expected in (project / doc).read_text(encoding="utf-8")
