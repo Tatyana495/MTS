@@ -1,6 +1,6 @@
 {
   "module": "clustering",
-  "created_at": "2026-12-13T23:51:02.773580",
+  "created_at": "2026-12-15T10:02:14.000088",
   "sessions_path": "data/sessions.parquet",
   "as_of_ts": "2014-10-01T00:00:00",
   "user_funnel": {
@@ -25,88 +25,88 @@
   "min_towers": 1,
   "scaler": "robust",
   "train_metrics": {
-    "silhouette": 0.2717,
-    "davies_bouldin": 1.2554,
+    "silhouette": 0.2714,
+    "davies_bouldin": 1.2557,
     "calinski_harabasz": 5515.32
   },
   "validation_metrics": {
     "silhouette": 0.287,
-    "davies_bouldin": 1.1748,
-    "calinski_harabasz": 1727.26
+    "davies_bouldin": 1.175,
+    "calinski_harabasz": 1728.14
   },
-  "silhouette": 0.2717,
-  "davies_bouldin": 1.2554,
+  "silhouette": 0.2714,
+  "davies_bouldin": 1.2557,
   "cluster_sizes": {
     "-1": 1972,
-    "0": 1030,
-    "1": 2376,
-    "2": 1285,
-    "3": 352
+    "0": 1285,
+    "1": 355,
+    "2": 1033,
+    "3": 2370
   },
   "diagnostics": {
     "k_scan": [
       {
         "k": 2,
-        "train_silhouette": 0.2283,
+        "train_silhouette": 0.2282,
         "train_davies_bouldin": 1.7736,
-        "train_calinski_harabasz": 4419.32,
-        "val_silhouette": 0.236,
-        "val_davies_bouldin": 1.6433,
-        "val_calinski_harabasz": 1461.69
+        "train_calinski_harabasz": 4419.29,
+        "val_silhouette": 0.2359,
+        "val_davies_bouldin": 1.6435,
+        "val_calinski_harabasz": 1461.65
       },
       {
         "k": 3,
         "train_silhouette": 0.256,
         "train_davies_bouldin": 1.372,
         "train_calinski_harabasz": 4953.17,
-        "val_silhouette": 0.2475,
-        "val_davies_bouldin": 1.3218,
-        "val_calinski_harabasz": 1329.56
+        "val_silhouette": 0.2476,
+        "val_davies_bouldin": 1.3213,
+        "val_calinski_harabasz": 1329.54
       },
       {
         "k": 4,
-        "train_silhouette": 0.2717,
-        "train_davies_bouldin": 1.2554,
+        "train_silhouette": 0.2716,
+        "train_davies_bouldin": 1.2555,
         "train_calinski_harabasz": 5515.32,
-        "val_silhouette": 0.287,
-        "val_davies_bouldin": 1.1748,
-        "val_calinski_harabasz": 1727.26
+        "val_silhouette": 0.2869,
+        "val_davies_bouldin": 1.1751,
+        "val_calinski_harabasz": 1727.62
       },
       {
         "k": 5,
-        "train_silhouette": 0.2874,
-        "train_davies_bouldin": 1.0849,
-        "train_calinski_harabasz": 5744.81,
+        "train_silhouette": 0.2875,
+        "train_davies_bouldin": 1.085,
+        "train_calinski_harabasz": 5744.8,
         "val_silhouette": 0.288,
-        "val_davies_bouldin": 1.0924,
-        "val_calinski_harabasz": 1387.1
+        "val_davies_bouldin": 1.0921,
+        "val_calinski_harabasz": 1386.96
       },
       {
         "k": 6,
         "train_silhouette": 0.2658,
-        "train_davies_bouldin": 1.1131,
-        "train_calinski_harabasz": 5806.41,
+        "train_davies_bouldin": 1.1134,
+        "train_calinski_harabasz": 5806.37,
         "val_silhouette": 0.2619,
-        "val_davies_bouldin": 1.1139,
-        "val_calinski_harabasz": 1457.01
+        "val_davies_bouldin": 1.1138,
+        "val_calinski_harabasz": 1457.04
       },
       {
         "k": 7,
-        "train_silhouette": 0.2504,
-        "train_davies_bouldin": 1.1885,
-        "train_calinski_harabasz": 5508.14,
-        "val_silhouette": 0.2411,
-        "val_davies_bouldin": 1.2357,
-        "val_calinski_harabasz": 1370.3
+        "train_silhouette": 0.2508,
+        "train_davies_bouldin": 1.1877,
+        "train_calinski_harabasz": 5508.01,
+        "val_silhouette": 0.2414,
+        "val_davies_bouldin": 1.2346,
+        "val_calinski_harabasz": 1368.93
       },
       {
         "k": 8,
-        "train_silhouette": 0.2308,
-        "train_davies_bouldin": 1.2613,
-        "train_calinski_harabasz": 5178.88,
+        "train_silhouette": 0.2307,
+        "train_davies_bouldin": 1.2616,
+        "train_calinski_harabasz": 5178.87,
         "val_silhouette": 0.227,
-        "val_davies_bouldin": 1.2806,
-        "val_calinski_harabasz": 1314.47
+        "val_davies_bouldin": 1.2813,
+        "val_calinski_harabasz": 1314.57
       }
     ],
     "seed_stability_ari": {
@@ -118,28 +118,28 @@
         99,
         123
       ],
-      "mean": 0.9956,
-      "min": 0.992,
-      "max": 0.9983
+      "mean": 0.9954,
+      "min": 0.989,
+      "max": 0.9991
     },
     "walk_forward_ari": [
       {
         "train_up_to": "2014-07-01T00:00:00",
         "eval_snapshot": "2014-08-01T00:00:00",
         "n_eval_users": 6132,
-        "ari": 0.5187
+        "ari": 0.5091
       },
       {
         "train_up_to": "2014-08-01T00:00:00",
         "eval_snapshot": "2014-09-01T00:00:00",
         "n_eval_users": 5264,
-        "ari": 0.7713
+        "ari": 0.7781
       },
       {
         "train_up_to": "2014-09-01T00:00:00",
         "eval_snapshot": "2014-10-01T00:00:00",
         "n_eval_users": 5043,
-        "ari": 0.8842
+        "ari": 0.8885
       }
     ]
   },
@@ -161,7 +161,7 @@
     "med_duration"
   ],
   "seed": 42,
-  "elapsed_seconds": 39.52,
+  "elapsed_seconds": 39.61,
   "artifacts": [
     "results_clustering\\clusters.parquet",
     "results_clustering\\cluster_profiles.csv"

@@ -40,7 +40,8 @@
       "false_alerts": 79185,
       "tower_days": 91355.0625,
       "median_lead_min": 0.0,
-      "share_before_start": 0.4167334830019243
+      "share_before_start": 0.4167334830019243,
+      "advance_recall": 0.30309436162845793
     },
     "validation_post15": {
       "rows": 226765,
@@ -79,7 +80,8 @@
       "false_alerts": 74799,
       "tower_days": 90879.75,
       "median_lead_min": 0.0,
-      "share_before_start": 0.39904052260896195
+      "share_before_start": 0.39904052260896195,
+      "advance_recall": 0.2863987340844823
     },
     "test_post15": {
       "rows": 217820,
@@ -134,6 +136,6 @@
       "regressor": "CatBoostMAE"
     }
   },
-  "seconds": 63.626912000006996,
-  "rss_finish_mb": 981.328125
+  "seconds": 56.140512999962084,
+  "rss_finish_mb": 989.26171875
 }

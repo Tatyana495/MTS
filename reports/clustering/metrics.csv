@@ -1,7 +1,7 @@
 task,split,scenario,model,metric,value,n_evaluable,n_total,seed,train_seconds,inference_seconds
-clustering,train,all,kmeans,silhouette,0.27169846953389076,17769,17769,42,39.45,0.0
-clustering,train,all,kmeans,davies_bouldin,1.2553822522467932,17769,17769,42,39.45,0.0
-clustering,train,all,kmeans,calinski_harabasz,5515.320537294369,17769,17769,42,39.45,0.0
-clustering,validation,as_of_oct01,kmeans,silhouette,0.28697333401036346,5043,9481,42,39.45,0.0
-clustering,validation,as_of_oct01,kmeans,davies_bouldin,1.174837973854235,5043,9481,42,39.45,0.0
-clustering,validation,as_of_oct01,kmeans,calinski_harabasz,1727.2607721436814,5043,9481,42,39.45,0.0
+clustering,train,all,kmeans,silhouette,0.27141297787240415,17769,17769,42,39.54,0.0
+clustering,train,all,kmeans,davies_bouldin,1.2557306947400646,17769,17769,42,39.54,0.0
+clustering,train,all,kmeans,calinski_harabasz,5515.315996814486,17769,17769,42,39.54,0.0
+clustering,validation,as_of_oct01,kmeans,silhouette,0.2869762838890952,5043,9481,42,39.54,0.0
+clustering,validation,as_of_oct01,kmeans,davies_bouldin,1.1750095251290895,5043,9481,42,39.54,0.0
+clustering,validation,as_of_oct01,kmeans,calinski_harabasz,1728.1395541698178,5043,9481,42,39.54,0.0
