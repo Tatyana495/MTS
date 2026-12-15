@@ -1,6 +1,6 @@
 {
   "module": "next_tower",
-  "created_at": "2026-12-13T20:38:10.526410",
+  "created_at": "2026-12-14T16:51:46.958388",
   "sessions_path": "data/sessions.parquet",
   "n_sessions": 6950877,
   "split": {
@@ -32,6 +32,10 @@
     "train_query_sample": 20000,
     "eval_chunk_queries": 40000,
     "val_select_start": "2014-10-16T00:00:00",
+    "train_include_target": "drop",
+    "filter_touches_gap": true,
+    "filter_right_edge": true,
+    "save_model": true,
     "baselines": [
       "current_tower",
       "user_top",
@@ -44,15 +48,18 @@
       "depth": 6,
       "learning_rate": 0.1,
       "random_seed": 42,
-      "train_include_target": true
+      "train_include_target": "drop"
     }
   },
   "catboost_available": true,
   "scipy_available": true,
   "ranker_trained": true,
-  "train_seconds": 1292.47,
-  "inference_seconds": 1707.29,
-  "total_seconds": 3027.55,
+  "train_include_target": "drop",
+  "train_rows": 459211,
+  "train_groups": 15423,
+  "train_seconds": 4742.48,
+  "inference_seconds": 1580.76,
+  "total_seconds": 6350.5,
   "n_by_split": {
     "tuning": 464490,
     "val_select": 576843,
@@ -60,18 +67,23 @@
   },
   "exclusions": {
     "tuning": {
-      "next_unknown": 14866,
+      "negative_gap": 49950,
+      "next_unknown": 14734,
       "cur_unknown": 49966,
-      "gap_too_long": 4365,
+      "target_crosses_split": 4475,
+      "gap_too_long": 2531,
       "no_next": 255
     },
     "val_select": {
-      "next_unknown": 20627,
+      "negative_gap": 63890,
+      "next_unknown": 20501,
       "cur_unknown": 65198,
-      "gap_too_long": 4813,
+      "target_crosses_split": 4725,
+      "gap_too_long": 2609,
       "no_next": 324
     },
     "test": {
+      "negative_gap": 167810,
       "next_unknown": 42913,
       "cur_unknown": 146669,
       "gap_too_long": 5463,
@@ -80,9 +92,13 @@
   },
   "train_stats": {
     "cur_unknown": 454061,
+    "negative_gap": 539898,
     "next_unknown": 138611,
+    "train_target_dropped": 261873,
     "gap_too_long": 37692,
-    "no_next": 8558
+    "no_next": 8558,
+    "train_rows": 459211,
+    "train_groups": 15423
   },
   "models_evaluated": [
     "current_tower",
@@ -91,11 +107,7 @@
     "ranker"
   ],
   "chosen_model": "ranker",
-  "metrics_csv_rows_total": 274,
-  "artifacts": [
-    "results_next_tower\\next_tower_predictions.parquet",
-    "results_next_tower\\next_tower_metrics.csv"
-  ],
+  "metrics_csv_rows_total": 1327,
   "model_metadata": {
     "model_file": "catboost_ranker.cbm",
     "feature_importance_file": "feature_importance.csv",
@@ -119,11 +131,14 @@
       "hour",
       "dow",
       "is_weekend",
-      "user_total_known"
+      "user_total_known",
+      "gap_since_prev_hours"
     ],
-    "n_features": 20,
+    "n_features": 21,
     "seed": 42,
     "train_catalog_size": 3042,
+    "train_events_total": 4349458,
+    "train_users_count": 9286,
     "save_load_max_abs_diff": 0.0,
     "save_load_verified": true,
     "library_versions": {
@@ -159,6 +174,10 @@
       "train_query_sample": 20000,
       "eval_chunk_queries": 40000,
       "val_select_start": "2014-10-16T00:00:00",
+      "train_include_target": "drop",
+      "filter_touches_gap": true,
+      "filter_right_edge": true,
+      "save_model": true,
       "baselines": [
         "current_tower",
         "user_top",
@@ -172,49 +191,100 @@
       "depth": 6,
       "learning_rate": 0.1,
       "random_seed": 42,
-      "train_include_target": true
+      "train_include_target": "drop"
     },
     "top_features": [
       {
         "feature": "is_current",
-        "importance": 31.0871828919458
+        "importance": 27.168265746460843
       },
       {
         "feature": "user_share",
-        "importance": 12.99266376830836
+        "importance": 16.05509656799008
       },
       {
         "feature": "user_trans_count",
-        "importance": 7.847276482040204
-      },
-      {
-        "feature": "trans_prob",
-        "importance": 6.3209753277817375
-      },
-      {
-        "feature": "dist_km",
-        "importance": 6.013926349840207
+        "importance": 7.841477496675613
       },
       {
         "feature": "user_count",
-        "importance": 5.251676306610371
+        "importance": 5.669261226093188
       },
       {
         "feature": "trans_count",
-        "importance": 5.187793153273794
-      },
-      {
-        "feature": "recency_hours",
-        "importance": 3.3810959688564584
+        "importance": 5.529440371983545
       },
       {
         "feature": "recency_score",
-        "importance": 3.121728199456611
+        "importance": 5.363554879055033
       },
       {
-        "feature": "is_neighbor",
-        "importance": 3.07389699318967
+        "feature": "recency_hours",
+        "importance": 5.040647876683176
+      },
+      {
+        "feature": "trans_prob",
+        "importance": 4.654404107544383
+      },
+      {
+        "feature": "user_hour_count",
+        "importance": 4.344470140971496
+      },
+      {
+        "feature": "gap_since_prev_hours",
+        "importance": 3.6129514454543017
       }
     ]
-  }
+  },
+  "ranker_model_path": "results_next_tower\\catboost_ranker.cbm",
+  "feature_importance_path": "results_next_tower\\feature_importance.csv",
+  "feature_importance_top10": [
+    {
+      "feature": "is_current",
+      "importance": 27.168265746460843
+    },
+    {
+      "feature": "user_share",
+      "importance": 16.05509656799008
+    },
+    {
+      "feature": "user_trans_count",
+      "importance": 7.841477496675613
+    },
+    {
+      "feature": "user_count",
+      "importance": 5.669261226093188
+    },
+    {
+      "feature": "trans_count",
+      "importance": 5.529440371983545
+    },
+    {
+      "feature": "recency_score",
+      "importance": 5.363554879055033
+    },
+    {
+      "feature": "recency_hours",
+      "importance": 5.040647876683176
+    },
+    {
+      "feature": "trans_prob",
+      "importance": 4.654404107544383
+    },
+    {
+      "feature": "user_hour_count",
+      "importance": 4.344470140971496
+    },
+    {
+      "feature": "gap_since_prev_hours",
+      "importance": 3.6129514454543017
+    }
+  ],
+  "artifacts": [
+    "results_next_tower\\next_tower_predictions.parquet",
+    "results_next_tower\\next_tower_metrics.csv",
+    "results_next_tower\\catboost_ranker.cbm",
+    "results_next_tower\\feature_importance.csv",
+    "results_next_tower\\model_metadata.json"
+  ]
 }
