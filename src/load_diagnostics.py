@@ -71,9 +71,10 @@ def compute_regime_table(
     q90_pos = float(np.quantile(tr_pos, 0.90))
 
     # Build last-observed-bin lookup (bin_start = as_of_ts - 15 min)
+    ts_dtype = tl.schema["bin_start"]
     tl_prev = tl.select(
         "tower_id",
-        (pl.col("bin_start") + pl.duration(minutes=15)).alias("as_of_ts"),
+        (pl.col("bin_start") + pl.duration(minutes=15)).cast(ts_dtype).alias("as_of_ts"),
         pl.col("mean_concurrent_sessions").alias("last_obs"),
     )
     tl_tgt = tl.select(
