@@ -28,6 +28,7 @@ def test_all_src_modules_import_cleanly():
         "src.load",
         "src.load_eval",
         "src.load_plot",
+        "src.load_diagnostics",
         "src.clustering",
         "src.anomalies",
         "src.downtime",
@@ -35,8 +36,11 @@ def test_all_src_modules_import_cleanly():
         "src.downtime_scores",
         "src.downtime_eval",
         "src.downtime_demo",
+        "src.downtime_diagnostics",
         "src.pipeline",
         "src.build_report",
+        "src.build_final_metrics",
+        "src.ci_checks",
     ]
     for mod in modules:
         imported = importlib.import_module(mod)
@@ -354,3 +358,18 @@ def test_build_report_generates_valid_html_if_artifacts_present(tmp_path: Path):
     assert out_html.exists() and out_html.stat().st_size > 100_000
     content = out_html.read_text(encoding="utf-8")
     assert "<!doctype html>" in content.lower() and "Two-stage Long/Short" in content
+
+
+def test_ci_repository_integrity_checks():
+    from src import ci_checks
+
+    assert ci_checks.check_notebooks(ROOT) == []
+    assert ci_checks.check_markdown_links(ROOT) == []
+    assert ci_checks.check_yaml_configs(ROOT) == []
+    assert ci_checks.check_tracked_files(ROOT) == []
+
+
+def test_final_metrics_report_is_up_to_date():
+    from src import build_final_metrics
+
+    assert build_final_metrics.main(["--root", str(ROOT), "--check"]) == 0
