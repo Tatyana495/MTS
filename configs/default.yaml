@@ -172,9 +172,10 @@ anomalies:
   features:
     - is_moved
     - transition_rarity
+    - speed_kmh
     - hour_rarity
-    - dist_km
-    - gap_sec
+    - log_dist
+    - log_gap
   reason_quantiles:
     far_jump: 0.99
     long_gap: 0.99
