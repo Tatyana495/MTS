@@ -98,18 +98,14 @@ def test_full_refresh_runs_diagnostics_in_staging(project, monkeypatch):
         assert source == project / "results_load"
         assert dest != project / "reports/load"
         calls.append("load")
-        for f in ("regime_analysis.csv", "regime_comparison.png"):
+        for f in sync.DIAGNOSTICS["load"]:
             shutil.copyfile(ROOT / "reports/load" / f, dest / f)
-        for f in ("segment_analysis.csv", "resource_usage.md"):
-            (dest / f).write_text("mock diagnostics", encoding="utf-8")
 
     def downtime(cfg, source, down, dest):
         assert down == project / "results_downtime"
         calls.append("downtime")
-        for f in ("budget_analysis.csv", "regression_error_buckets.csv"):
+        for f in sync.DIAGNOSTICS["downtime"]:
             shutil.copyfile(ROOT / "reports/downtime" / f, dest / f)
-        for f in ("lead_distribution.csv", "regression_comparison.csv", "budget_precision_recall.png"):
-            (dest / f).write_text("mock diagnostics", encoding="utf-8")
 
     monkeypatch.setattr(load_diagnostics, "run_load_diagnostics", load)
     monkeypatch.setattr(downtime_diagnostics, "run_downtime_diagnostics", downtime)
@@ -180,3 +176,48 @@ def test_reject_cluster_snapshot_without_known_tower_policy(project):
     with pytest.raises(ValueError, match="tower_count_policy"):
         sync.sync_reports(project)
     assert snapshot(project) == before
+
+
+@pytest.mark.parametrize("name, column, index, bad", [
+    ("load/segment_analysis.csv", "MAE", 5, 999.0),
+    ("load/segment_analysis.csv", "n", 0, 1),
+    ("load/segment_analysis.csv", "MAE", 3, 0.1234),
+    ("downtime/lead_distribution.csv", "n", 1, 1),
+    ("downtime/lead_distribution.csv", "share_all", 0, 0.0),
+    ("downtime/regression_comparison.csv", "MAE", 14, 123.0),
+    ("downtime/regression_comparison.csv", "share_absolute_error", 0, 0.5),
+    ("downtime/budget_analysis.csv", "recall", 4, 0.9),
+])
+def test_bad_diagnostics_block_check_and_publish(project, name, column, index, bad):
+    import pandas as pd
+
+    path = project / "reports" / name
+    df = pd.read_csv(path)
+    df.loc[index, column] = bad
+    df.to_csv(path, index=False)
+    before = snapshot(project)
+    for flags in (["--check"], []):
+        with pytest.raises(ValueError, match=Path(name).stem):
+            builder.main(["--root", str(project), *flags])
+        assert snapshot(project) == before
+
+
+def test_published_only_ignores_stale_local_runs(project):
+    change_ap(project)
+    (project / "results_load").mkdir()
+    before = snapshot(project)
+    assert builder.main(["--root", str(project), "--published-only"]) == 0
+    assert snapshot(project) == before
+
+
+@pytest.mark.parametrize("name", ["load/resource_usage.md", "downtime/budget_precision_recall.png"])
+def test_invalid_diagnostic_file(project, name):
+    (project / "reports" / name).write_bytes(b"stale")
+    with pytest.raises(ValueError, match=Path(name).stem):
+        builder.main(["--root", str(project), "--check"])
+
+
+def test_missing_required_diagnostic(project):
+    (project / "reports/downtime/lead_distribution.csv").unlink()
+    with pytest.raises(FileNotFoundError, match="lead_distribution"):
+        sync.sync_reports(project)

@@ -97,6 +97,11 @@ REQUIRED = (
     "results_next_tower/next_tower_metrics.csv",
     "results_next_tower/run_manifest.json",
     "results_next_tower/model_metadata.json",
+    "reports/load/segment_analysis.csv",
+    "reports/load/resource_usage.md",
+    "reports/downtime/lead_distribution.csv",
+    "reports/downtime/regression_comparison.csv",
+    "reports/downtime/budget_precision_recall.png",
     "reports/load/metrics.csv",
     "reports/load/regime_analysis.csv",
     "reports/load/run_manifest.json",
@@ -347,6 +352,11 @@ def validate_and_collect(root: Path) -> dict[str, Any]:
         "budget": dt_bud,
         "buckets": dt_bkt,
     }
+    from src.validate_diagnostics import check_load, check_events, check_regression
+
+    check_load(root / "reports/load", lman, lm, lreg)
+    check_events(root / "reports/downtime", data["p5"])
+    check_regression(root / "reports/downtime", data["p5"], dtm)
     return data
 
 
@@ -573,6 +583,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--root", type=Path, default=Path("."))
     p.add_argument("--out", type=Path, default=None)
     p.add_argument("--check", action="store_true", help="Проверить актуальность без перезаписи")
+    p.add_argument("--published-only", action="store_true",
+                   help="Для частей 3–5 использовать только опубликованные reports/")
     args = p.parse_args(argv)
 
     root = args.root.resolve()
@@ -580,7 +592,7 @@ def main(argv: list[str] | None = None) -> int:
     from src.sync_reports import summary, sync_reports
 
     if not args.check and args.out is None:
-        sync_reports(root)
+        sync_reports(root, tasks=[] if args.published_only else None)
         return 0
     data = validate_and_collect(root)
     content = render_markdown(data)

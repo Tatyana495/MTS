@@ -226,6 +226,10 @@ python -m src.build_final_metrics --check
 
 ## 12. Запуск отдельных модулей
 
+Для пересборки сводок после слияния веток используйте `python -m src.build_final_metrics --published-only`. Команда читает части 1 и 2 из `results_duration/` и `results_next_tower/`, а части 3–5 только из `reports/`. Локальные расчёты частей 3–5 и графики при этом не обновляются. Для проверки без записи используйте `--check`.
+
+Сборщик проверяет размеры и ошибки сегментов нагрузки, замеры ресурсов, распределение опережения, метрики бюджетов и ошибки по диапазонам длительности. Для графика бюджетов проверяется целостность PNG. Полная проверка прогнозов требует локальных Parquet.
+
 ```bash
 python -m src.duration --config configs/default.yaml
 python -m src.next_tower --config configs/default.yaml
