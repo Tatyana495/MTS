@@ -254,6 +254,9 @@ def run_downtime_diagnostics(
     budget_df, bucket_df = compute_budget_and_buckets(config_path, load_dir, downtime_dir)
     budget_df.to_csv(out_dir / "budget_analysis.csv", index=False)
     bucket_df.to_csv(out_dir / "regression_error_buckets.csv", index=False)
+    from src.task35_review import downtime_extended, budget_plot
+    downtime_extended(config_path, load_dir, downtime_dir, out_dir)
+    budget_plot(budget_df, out_dir / "budget_precision_recall.png")
     return budget_df, bucket_df
 
 

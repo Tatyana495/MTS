@@ -196,6 +196,11 @@ def run_load_diagnostics(
     )
     df.to_csv(out_dir / "regime_analysis.csv", index=False)
     plot_regime_comparison(df, out_dir / "regime_comparison.png")
+    from src.task35_review import load_segments, resource_report
+    import json
+    load_segments(config_path, load_dir, out_dir)
+    manifest = json.loads((load_dir / "run_manifest.json").read_text(encoding="utf-8"))
+    (out_dir / "resource_usage.md").write_text(resource_report(manifest), encoding="utf-8")
     return df
 
 

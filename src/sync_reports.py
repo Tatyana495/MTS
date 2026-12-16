@@ -16,8 +16,8 @@ OUTPUTS = {
     "downtime": ("metrics.csv", "run_manifest.json", "performance.png", "risk_map.html"),
 }
 DIAGNOSTICS = {
-    "load": ("regime_analysis.csv", "regime_comparison.png"),
-    "downtime": ("budget_analysis.csv", "regression_error_buckets.csv"),
+    "load": ("regime_analysis.csv", "regime_comparison.png", "segment_analysis.csv", "resource_usage.md"),
+    "downtime": ("budget_analysis.csv", "regression_error_buckets.csv", "lead_distribution.csv", "regression_comparison.csv", "budget_precision_recall.png"),
 }
 BEGIN = "<!-- metrics:begin -->"
 END = "<!-- metrics:end -->"
