@@ -127,3 +127,23 @@ def test_prepare_matrix_raises_on_nan(toy_sessions, features):
     with pytest.raises(AssertionError, match="NaN"):
         clustering.prepare_matrix(p_bad, features=features, skewed=["n_sessions"])
 
+
+
+@pytest.mark.parametrize("ids, expected, minimum, eligible", [
+    ([None, None, None, None], 0, 1, False),
+    ([10, 10, None, 10], 1, 1, True),
+    ([10, 10, None, 10], 1, 2, False),
+    ([10, None, 20, 10], 2, 2, True),
+])
+def test_profiles_count_only_known_towers(toy_sessions, ids, expected, minimum, eligible):
+    sessions = toy_sessions.filter(pl.col("user_id") == "u1").head(4).with_columns(
+        pl.Series("tower_id", ids, dtype=pl.Int64),
+        pl.Series("missing_coords", [v is None for v in ids]),
+    )
+    row = clustering.build_profiles(
+        sessions, _ts(2014, 10, 1), min_towers=minimum
+    ).row(0, named=True)
+    assert row["n_towers"] == expected
+    assert row["history_sufficient"] is eligible
+    assert row["n_sessions"] == 4
+    assert row["missing_coords_share"] == ids.count(None) / 4

@@ -38,6 +38,7 @@ def build_profiles(
 ) -> pl.DataFrame:
     """Строит 28-дневные поведенческие профили. Причинность:
     счётчики — по start_ts < as_of_ts, длительности — по end_ts < as_of_ts.
+    Пропуски tower_id не считаются вышками. Для остальных признаков сессии сохраняются.
     Выходные в Polars (ISO 8601): суббота=6, воскресенье=7 (dt.weekday() >= 6).
     """
     lo = as_of_ts - pl.duration(days=window_days)
@@ -51,7 +52,7 @@ def build_profiles(
                 # объём
                 pl.len().alias("n_sessions"),
                 pl.col("start_ts").dt.date().n_unique().alias("active_days"),
-                pl.col("tower_id").n_unique().alias("n_towers"),
+                pl.col("tower_id").drop_nulls().n_unique().alias("n_towers"),
                 # время (Сб=6, Вс=7 — без пятницы)
                 (pl.col("start_ts").dt.hour().is_between(0, 5).cast(pl.Float64))
                 .mean()
@@ -87,6 +88,7 @@ def build_profiles(
                 & (pl.col("n_towers") >= min_towers)
             ).alias("history_sufficient"),
         )
+        .sort("user_id")  # Фиксируем порядок объектов для инициализации KMeans.
     )
 
 
@@ -542,6 +544,10 @@ def run(
             "active_in_28d_window": int(p_all.height),
             "clustered_users": n_clustered,
             "excluded_insufficient_history": n_excluded_short,
+            "below_min_sessions": p_invalid.filter(pl.col("n_sessions") < min_sessions).height,
+            "below_min_towers_after_sessions": p_invalid.filter(
+                (pl.col("n_sessions") >= min_sessions) & (pl.col("n_towers") < min_towers)
+            ).height,
             "excluded_no_sessions_in_window": n_excluded_inactive,
             "excluded_total_before_as_of": n_excluded,
             "excluded_share_in_window": round(n_excluded_short / max(1, p_all.height), 4),
@@ -556,6 +562,7 @@ def run(
         "best_k": best_k,
         "min_sessions": min_sessions,
         "min_towers": min_towers,
+        "tower_count_policy": "distinct_non_null_tower_id",
         "scaler": scaler_name,
         "train_metrics": {
             "silhouette": round(sil_tr, 4),

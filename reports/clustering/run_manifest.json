@@ -1,112 +1,115 @@
 {
   "module": "clustering",
-  "created_at": "2026-12-15T10:02:14.000088",
+  "created_at": "2026-12-16T12:52:05.600893",
   "sessions_path": "data/sessions.parquet",
   "as_of_ts": "2014-10-01T00:00:00",
   "user_funnel": {
     "dataset_total_users": 9739,
     "active_before_as_of": 9481,
     "active_in_28d_window": 7015,
-    "clustered_users": 5043,
-    "excluded_insufficient_history": 1972,
+    "clustered_users": 4982,
+    "excluded_insufficient_history": 2033,
+    "below_min_sessions": 1972,
+    "below_min_towers_after_sessions": 61,
     "excluded_no_sessions_in_window": 2466,
-    "excluded_total_before_as_of": 4438,
-    "excluded_share_in_window": 0.2811,
+    "excluded_total_before_as_of": 4499,
+    "excluded_share_in_window": 0.2898,
     "inactive_in_28d_window": 2466
   },
   "n_users_total": 9481,
   "n_users_in_window": 7015,
-  "n_clustered": 5043,
-  "n_excluded": 4438,
-  "train_profiles_rows": 17769,
-  "train_unique_users": 7502,
+  "n_clustered": 4982,
+  "n_excluded": 4499,
+  "train_profiles_rows": 17553,
+  "train_unique_users": 7413,
   "best_k": 4,
   "min_sessions": 4,
   "min_towers": 1,
+  "tower_count_policy": "distinct_non_null_tower_id",
   "scaler": "robust",
   "train_metrics": {
-    "silhouette": 0.2714,
-    "davies_bouldin": 1.2557,
-    "calinski_harabasz": 5515.32
+    "silhouette": 0.2723,
+    "davies_bouldin": 1.2532,
+    "calinski_harabasz": 5448.27
   },
   "validation_metrics": {
-    "silhouette": 0.287,
-    "davies_bouldin": 1.175,
-    "calinski_harabasz": 1728.14
+    "silhouette": 0.2882,
+    "davies_bouldin": 1.1716,
+    "calinski_harabasz": 1712.4
   },
-  "silhouette": 0.2714,
-  "davies_bouldin": 1.2557,
+  "silhouette": 0.2723,
+  "davies_bouldin": 1.2532,
   "cluster_sizes": {
-    "-1": 1972,
-    "0": 1285,
-    "1": 355,
-    "2": 1033,
-    "3": 2370
+    "-1": 2033,
+    "0": 1263,
+    "1": 2355,
+    "2": 349,
+    "3": 1015
   },
   "diagnostics": {
     "k_scan": [
       {
         "k": 2,
-        "train_silhouette": 0.2282,
-        "train_davies_bouldin": 1.7736,
-        "train_calinski_harabasz": 4419.29,
-        "val_silhouette": 0.2359,
-        "val_davies_bouldin": 1.6435,
-        "val_calinski_harabasz": 1461.65
+        "train_silhouette": 0.2296,
+        "train_davies_bouldin": 1.7718,
+        "train_calinski_harabasz": 4375.1,
+        "val_silhouette": 0.2382,
+        "val_davies_bouldin": 1.6363,
+        "val_calinski_harabasz": 1454.89
       },
       {
         "k": 3,
-        "train_silhouette": 0.256,
-        "train_davies_bouldin": 1.372,
-        "train_calinski_harabasz": 4953.17,
-        "val_silhouette": 0.2476,
-        "val_davies_bouldin": 1.3213,
-        "val_calinski_harabasz": 1329.54
+        "train_silhouette": 0.2568,
+        "train_davies_bouldin": 1.371,
+        "train_calinski_harabasz": 4890.8,
+        "val_silhouette": 0.2492,
+        "val_davies_bouldin": 1.3186,
+        "val_calinski_harabasz": 1319.55
       },
       {
         "k": 4,
-        "train_silhouette": 0.2716,
-        "train_davies_bouldin": 1.2555,
-        "train_calinski_harabasz": 5515.32,
-        "val_silhouette": 0.2869,
-        "val_davies_bouldin": 1.1751,
-        "val_calinski_harabasz": 1727.62
+        "train_silhouette": 0.2723,
+        "train_davies_bouldin": 1.2533,
+        "train_calinski_harabasz": 5448.27,
+        "val_silhouette": 0.2883,
+        "val_davies_bouldin": 1.1714,
+        "val_calinski_harabasz": 1712.35
       },
       {
         "k": 5,
-        "train_silhouette": 0.2875,
-        "train_davies_bouldin": 1.085,
-        "train_calinski_harabasz": 5744.8,
-        "val_silhouette": 0.288,
-        "val_davies_bouldin": 1.0921,
-        "val_calinski_harabasz": 1386.96
+        "train_silhouette": 0.2881,
+        "train_davies_bouldin": 1.0825,
+        "train_calinski_harabasz": 5690.11,
+        "val_silhouette": 0.2891,
+        "val_davies_bouldin": 1.089,
+        "val_calinski_harabasz": 1374.52
       },
       {
         "k": 6,
-        "train_silhouette": 0.2658,
-        "train_davies_bouldin": 1.1134,
-        "train_calinski_harabasz": 5806.37,
-        "val_silhouette": 0.2619,
-        "val_davies_bouldin": 1.1138,
-        "val_calinski_harabasz": 1457.04
+        "train_silhouette": 0.2654,
+        "train_davies_bouldin": 1.1149,
+        "train_calinski_harabasz": 5741.85,
+        "val_silhouette": 0.2615,
+        "val_davies_bouldin": 1.1151,
+        "val_calinski_harabasz": 1440.96
       },
       {
         "k": 7,
-        "train_silhouette": 0.2508,
-        "train_davies_bouldin": 1.1877,
-        "train_calinski_harabasz": 5508.01,
-        "val_silhouette": 0.2414,
-        "val_davies_bouldin": 1.2346,
-        "val_calinski_harabasz": 1368.93
+        "train_silhouette": 0.2501,
+        "train_davies_bouldin": 1.1886,
+        "train_calinski_harabasz": 5444.17,
+        "val_silhouette": 0.24,
+        "val_davies_bouldin": 1.2355,
+        "val_calinski_harabasz": 1351.82
       },
       {
         "k": 8,
-        "train_silhouette": 0.2307,
-        "train_davies_bouldin": 1.2616,
-        "train_calinski_harabasz": 5178.87,
-        "val_silhouette": 0.227,
-        "val_davies_bouldin": 1.2813,
-        "val_calinski_harabasz": 1314.57
+        "train_silhouette": 0.231,
+        "train_davies_bouldin": 1.2609,
+        "train_calinski_harabasz": 5122.4,
+        "val_silhouette": 0.2264,
+        "val_davies_bouldin": 1.2793,
+        "val_calinski_harabasz": 1297.93
       }
     ],
     "seed_stability_ari": {
@@ -118,28 +121,28 @@
         99,
         123
       ],
-      "mean": 0.9954,
-      "min": 0.989,
-      "max": 0.9991
+      "mean": 0.996,
+      "min": 0.9931,
+      "max": 0.9986
     },
     "walk_forward_ari": [
       {
         "train_up_to": "2014-07-01T00:00:00",
         "eval_snapshot": "2014-08-01T00:00:00",
-        "n_eval_users": 6132,
-        "ari": 0.5091
+        "n_eval_users": 6054,
+        "ari": 0.5019
       },
       {
         "train_up_to": "2014-08-01T00:00:00",
         "eval_snapshot": "2014-09-01T00:00:00",
-        "n_eval_users": 5264,
-        "ari": 0.7781
+        "n_eval_users": 5190,
+        "ari": 0.7718
       },
       {
         "train_up_to": "2014-09-01T00:00:00",
         "eval_snapshot": "2014-10-01T00:00:00",
-        "n_eval_users": 5043,
-        "ari": 0.8885
+        "n_eval_users": 4982,
+        "ari": 0.8863
       }
     ]
   },
@@ -161,9 +164,9 @@
     "med_duration"
   ],
   "seed": 42,
-  "elapsed_seconds": 39.61,
+  "elapsed_seconds": 23.87,
   "artifacts": [
-    "results_clustering\\clusters.parquet",
-    "results_clustering\\cluster_profiles.csv"
+    "results_clustering/clusters.parquet",
+    "results_clustering/cluster_profiles.csv"
   ]
 }

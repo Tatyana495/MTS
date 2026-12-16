@@ -165,3 +165,14 @@ def test_cqr_note_tracks_calibration(project, delta, expected):
     assert builder.main(["--root", str(project)]) == 0
     for doc in ("README.md", "reports/FINAL_METRICS.md"):
         assert expected in (project / doc).read_text(encoding="utf-8")
+
+
+def test_reject_cluster_snapshot_without_known_tower_policy(project):
+    path = local(project, "clustering") / "run_manifest.json"
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest.pop("tower_count_policy")
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    before = snapshot(project)
+    with pytest.raises(ValueError, match="tower_count_policy"):
+        sync.sync_reports(project)
+    assert snapshot(project) == before

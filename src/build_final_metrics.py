@@ -260,7 +260,14 @@ def validate_and_collect(root: Path) -> dict[str, Any]:
     _validate_n_bounds(cm, "reports/clustering/metrics.csv")
     cman = json.loads((root / "reports/clustering/run_manifest.json").read_text(encoding="utf-8"))
     cprof = pd.read_csv(root / "reports/clustering/cluster_profiles.csv")
+    if cman.get("tower_count_policy") != "distinct_non_null_tower_id":
+        raise ValueError("Устаревший расчёт clustering (tower_count_policy). Перезапустите python -m src.clustering")
     uf = cman["user_funnel"]
+    if (uf["below_min_sessions"] + uf["below_min_towers_after_sessions"]
+            != uf["excluded_insufficient_history"]
+            or cprof.loc[cprof.cluster_id >= 0, "n_users"].sum() != uf["clustered_users"]
+            or not cm.loc[cm.split == "validation", "n_evaluable"].eq(uf["clustered_users"]).all()):
+        raise ValueError("Не согласованы профили, метрики и причины исключения пользователей clustering")
     if (
         uf["clustered_users"]
         + uf["excluded_insufficient_history"]
@@ -452,9 +459,9 @@ def render_markdown(d: dict[str, Any]) -> str:
             f"| **4a** | Кластеризация пользователей (`as_of = 2014-10-01`) | Перебор `K = 2..8` на train ({_fmt_int(p4a['train_rows'])} профилей) "
             f"| `KMeans (K={p4a['k']}, n_init=50)` "
             f"| Holdout: Silhouette **{_fmt_f(p4a['val_sil'])}**, DB **{_fmt_f(p4a['val_db'])}**, CH **{_fmt_f(p4a['val_ch'], 2)}** (seed ARI {_fmt_f(p4a['seed_ari']['mean'])}) "
-            f"| Максимум CH на holdout при `K=4`; устойчивый walk-forward ARI "
+            f"| Walk-forward ARI: {', '.join(_fmt_f(row['ari']) for row in p4a['wf_ari'])} "
             f"| {_fmt_int(p4a['funnel']['clustered_users'])} кластеризовано из {_fmt_int(p4a['funnel']['active_before_as_of'])} известных ({_fmt_pct(p4a['funnel']['clustered_users'] / p4a['funnel']['active_before_as_of'])}) "
-            f"| {_fmt_int(p4a['funnel']['excluded_insufficient_history'])} мало истории (`<4` сессий), {_fmt_int(p4a['funnel']['excluded_no_sessions_in_window'])} неактивны в 28-дн. окне |"
+            f"| {_fmt_int(p4a['funnel']['below_min_sessions'])} с <4 сессиями, {_fmt_int(p4a['funnel']['below_min_towers_after_sessions'])} с ≥4 сессиями без известной БС, {_fmt_int(p4a['funnel']['excluded_no_sessions_in_window'])} неактивны в 28-дн. окне |"
         ),
         (
             f"| **4b** | Аномалии перемещений (бенчмарк v2, {len(a_seeds)} seed) | `ECDF Rule` (по train ECDF): AP **{_fmt_f(a_stab_t['rule']['AP']['mean'])} ± {_fmt_f(a_stab_t['rule']['AP']['std'])}** "
