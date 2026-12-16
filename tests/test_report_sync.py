@@ -221,3 +221,24 @@ def test_missing_required_diagnostic(project):
     (project / "reports/downtime/lead_distribution.csv").unlink()
     with pytest.raises(FileNotFoundError, match="lead_distribution"):
         sync.sync_reports(project)
+
+
+@pytest.mark.parametrize("endings", [(b"\r\n", b"\n"), (b"\n", b"\r\n")])
+def test_rebuild_preserves_each_summary_line_ending(project, endings):
+    docs = [project / "README.md", project / "reports/FINAL_METRICS.md"]
+    for path, newline in zip(docs, endings):
+        path.write_bytes(path.read_text(encoding="utf-8").encode().replace(b"\n", newline))
+
+    before = snapshot(project)
+    assert builder.main(["--root", str(project), "--published-only"]) == 0
+    assert snapshot(project) == before
+
+    change_ap(project)
+    sync.sync_reports(project)
+    for path, newline in zip(docs, endings):
+        content = path.read_bytes()
+        assert b"0,1579" in content
+        assert content == content.replace(b"\r\n", b"\n").replace(b"\n", newline)
+    after = snapshot(project)
+    sync.sync_reports(project)
+    assert snapshot(project) == after

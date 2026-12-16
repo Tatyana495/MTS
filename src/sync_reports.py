@@ -33,6 +33,19 @@ def summary(readme: str, report: str) -> str:
     return before + BEGIN + "\n" + table + "\n" + END + after
 
 
+def _stage_summary(source: Path, target: Path, text: str) -> None:
+    """Keep the checkout's line endings, including on a no-op rebuild."""
+    original = source.read_bytes() if source.is_file() else b""
+    normalized = original.replace(b"\r\n", b"\n")
+    content = text.encode("utf-8")
+    if normalized == content:
+        target.write_bytes(original)
+        return
+    if b"\r\n" in original and b"\n" not in original.replace(b"\r\n", b""):
+        content = content.replace(b"\n", b"\r\n")
+    target.write_bytes(content)
+
+
 def _publish(root: Path, stage: Path, files: list[Path]) -> None:
     # Stage on the same filesystem. Keep backups until the last replace succeeds.
     backups = stage / "backup"
@@ -102,9 +115,9 @@ def sync_reports(root: Path, tasks=None) -> list[str]:
         report = render_markdown(validate_and_collect(stage))
         md = Path("reports/FINAL_METRICS.md")
         readme = Path("README.md")
-        (stage / md).write_text(report, encoding="utf-8", newline="\n")
+        _stage_summary(root / md, stage / md, report)
         original = (root / readme).read_text(encoding="utf-8")
-        (stage / readme).write_text(summary(original, report), encoding="utf-8", newline="\n")
+        _stage_summary(root / readme, stage / readme, summary(original, report))
         _publish(root, stage, publish + [md, readme])
     print("[reports] Обновлены FINAL_METRICS.md и README.md. Источники из results_*:",
           ", ".join(selected) or "только части 1 и 2")
