@@ -302,6 +302,29 @@ def validate_and_collect(root: Path) -> dict[str, Any]:
     _validate_unique_keys(am, ["task", "split", "scenario", "model", "metric"], "reports/anomalies/metrics.csv")
     _validate_n_bounds(am, "reports/anomalies/metrics.csv")
     aman = json.loads((root / "reports/anomalies/run_manifest.json").read_text(encoding="utf-8"))
+    if aman.get("benchmark_version") != "v3_clean_prefix":
+        raise ValueError("Устаревший бенчмарк аномалий. Пересчитайте results_anomalies или используйте --published-only.")
+    for split in ("validation", "test"):
+        n = aman["n_transitions_by_split"][split]
+        for seed in aman["synthetic_seeds"]:
+            run = aman.get("synthetic_realized", {}).get(split, {}).get(str(seed), {})
+            counts = run.get("counts", {})
+            if (set(counts) != {"fast_jump", "unusual_gap", "rare_route", "unusual_hour", "multivariate_combo"}
+                    or min(counts.values()) <= 0 or sum(counts.values()) > round(n * aman["synthetic_rate"])
+                    or not math.isclose(run.get("rate", -1), sum(counts.values()) / n)):
+                raise ValueError(f"Неполная синтетика anomalies: {split}, seed={seed}")
+        for model in ("rule", "isolation_forest"):
+            for name, size in aman["synthetic_realized"][split]["42"]["counts"].items():
+                row = _lookup(am, "anomalies/metrics.csv", split=split, scenario="synthetic_seed42",
+                              model=model, metric=f"recall_{name}")
+                if int(row["n_evaluable"]) != size or int(row["n_total"]) != n:
+                    raise ValueError(f"Число примеров anomalies не совпадает: {split}, {model}, {name}")
+            for budget, values in aman["budget_comparison_equal_k"][split][model].items():
+                scenario = f"synthetic_equal_k_{budget[:-1]}pct_{len(aman['synthetic_seeds'])}seeds"
+                row = _lookup(am, "anomalies/metrics.csv", split=split, scenario=scenario,
+                              model=model, metric="F1@k")
+                if not math.isclose(float(row["value"]), values["F1_at_k"], abs_tol=1e-6):
+                    raise ValueError(f"Несогласованный F1@K anomalies: {split}, {model}, {budget}")
     if aman.get("primary_detector") != aman.get("primary_detector_by_val_ap"):
         raise ValueError(
             f"Несогласованность primary_detector ({aman.get('primary_detector')}) "
@@ -474,10 +497,10 @@ def render_markdown(d: dict[str, Any]) -> str:
             f"| {_fmt_int(p4a['funnel']['below_min_sessions'])} с <4 сессиями, {_fmt_int(p4a['funnel']['below_min_towers_after_sessions'])} с ≥4 сессиями без известной БС, {_fmt_int(p4a['funnel']['excluded_no_sessions_in_window'])} неактивны в 28-дн. окне |"
         ),
         (
-            f"| **4b** | Аномалии перемещений (бенчмарк v2, {len(a_seeds)} seed) | `ECDF Rule` (по train ECDF): AP **{_fmt_f(a_stab_t['rule']['AP']['mean'])} ± {_fmt_f(a_stab_t['rule']['AP']['std'])}** "
+            f"| **4b** | Аномалии перемещений (бенчмарк v3, {len(a_seeds)} seed) | `ECDF Rule` (по train ECDF): AP **{_fmt_f(a_stab_t['rule']['AP']['mean'])} ± {_fmt_f(a_stab_t['rule']['AP']['std'])}** "
             f"| `primary = {aman['primary_detector']}` (выбор по val AP); `IF` (`max_samples={aman['max_samples']}`): AP {_fmt_f(a_stab_t['isolation_forest']['AP']['mean'])} ± {_fmt_f(a_stab_t['isolation_forest']['AP']['std'])} "
             f"| Equal-K 1% (`K={a_eqk_1['rule']['1.0%']['k']}`): Rule F1@K **{_fmt_f(a_eqk_1['rule']['1.0%']['F1_at_k'])}** vs IF F1@K {_fmt_f(a_eqk_1['isolation_forest']['1.0%']['F1_at_k'])} "
-            f"| ECDF Rule превосходит IF по AP и F1@K на всех бюджетах 0,5%–5% "
+            f"| Сравнение при одинаковом числе предупреждений и при фиксированных порогах октября приведено в разделе 3 отчёта "
             f"| {_fmt_int(p4b['n_test'])} переходов ноября (исключено {_fmt_int(aman['n_transitions_dropped_crossing_gap'])} пар через сбой 11–12 окт) "
             f"| Нет истинной разметки инцидентов; оценка по 5-классовой синтетике |"
         ),
@@ -531,6 +554,8 @@ def render_markdown(d: dict[str, Any]) -> str:
         "",
         f"После исключения **{_fmt_int(aman['n_transitions_dropped_crossing_gap'])}** переходов, пересекавших сбой покрытия 11–12 октября, всего валидных переходов: **{_fmt_int(aman['n_transitions'])}** (в тесте: **{_fmt_int(p4b['n_test'])}**). Признаки Isolation Forest: `{', '.join(aman['features_if'])}` (с явной конечной обработкой NaN/inf `{aman.get('if_nan_handling', 'finite')}`, `max_samples = {aman['max_samples']}`). Основной детектор, выбранный строго по validation AP: **`{aman['primary_detector']}`**.",
         "",
+        "В v3 каждое изменение проверяется по исходной истории до события. Для замены вышки используется каталог train. Частоты учитывают изменённое событие один раз. Для длинной паузы сокращается предыдущая сессия. Другие события сохраняются. Оценки v2 и v3 напрямую несопоставимы.",
+        "",
         "### Сравнение при одинаковом фактическом числе предупреждений (Equal-K, среднее по 5 seed, test)",
         "",
         "| Бюджет | K (алертов) | ECDF Rule P@K | ECDF Rule R@K | ECDF Rule F1@K | IF P@K | IF R@K | IF F1@K |",
@@ -540,7 +565,7 @@ def render_markdown(d: dict[str, Any]) -> str:
         r_eq = a_eqk_1["rule"][b_lbl]
         i_eq = a_eqk_1["isolation_forest"][b_lbl]
         lines.append(
-            f"| {b_lbl} | {_fmt_int(r_eq['k'])} | {_fmt_f(r_eq['precision_at_k'])} | {_fmt_f(r_eq['recall_at_k'])} | **{_fmt_f(r_eq['F1_at_k'])}** "
+            f"| {b_lbl} | {_fmt_int(r_eq['k'])} | {_fmt_f(r_eq['precision_at_k'])} | {_fmt_f(r_eq['recall_at_k'])} | {_fmt_f(r_eq['F1_at_k'])} "
             f"| {_fmt_f(i_eq['precision_at_k'])} | {_fmt_f(i_eq['recall_at_k'])} | {_fmt_f(i_eq['F1_at_k'])} |"
         )
 

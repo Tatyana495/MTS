@@ -124,7 +124,7 @@ def test_build_transitions_empty_dataframe():
     assert t.height == 0
     tf = a.add_transition_features(t)
     assert tf.height == 0
-    syn, y, cls = a.inject_synthetic_anomalies(tf, seed=42)
+    syn, y, cls = a.inject_synthetic_anomalies(tf, seed=42, history=tf)
     assert syn.height == 0 and len(y) == 0 and len(cls) == 0
 
 
@@ -275,27 +275,67 @@ def test_continuous_rule_score_direction_and_ap():
 # =========================================================
 # 4. ТЕСТЫ ДЛЯ СИНТЕТИЧЕСКИХ АНОМАЛИЙ (ДОМЕН И СОГЛАСОВАННОСТЬ)
 # =========================================================
+def _history():
+    rows = []
+    for u, x in enumerate([31., 31.02, 31.1, 31.4]):
+        for i in range(150):
+            start = datetime(2014, 6, 1, 10) + timedelta(days=i)
+            rows.append((u, u * 150 + i, start, start + timedelta(hours=1),
+                         u, x, 121.4, "train" if i < 50 else "test", False, False))
+    sessions = pl.DataFrame(rows, schema=[
+        "user_id", "session_id", "start_ts", "end_ts", "tower_id", "lat", "lon",
+        "split", "touches_suspected_gap", "in_right_truncated_edge",
+    ], orient="row")
+    return a.add_transition_features(a.build_transitions(sessions))
+
+
+def test_no_fabricated_history_on_first_transition():
+    h = _history()
+    cold = h.filter(pl.col("user_cnt_cum") == 1).with_columns(pl.lit("test").alias("split"))
+    syn, _, cls = a.inject_synthetic_anomalies(cold, history=h, rate=1)
+    assert not np.isin(cls, [3, 4, 5]).any()
+    assert syn["user_cnt_cum"].to_list() == [1] * cold.height
+    assert syn["transition_rarity"].to_list() == syn["hour_rarity"].to_list() == [0.5] * cold.height
+
+
+def test_synthetic_prefix_is_independent_of_later_events():
+    h = _history()
+    t = h.filter((pl.col("split") == "test") & (pl.col("user_cnt_cum") <= 90))
+    mutated = h.with_columns(pl.when(pl.col("user_cnt_cum") > 90)
+                             .then(999).otherwise(pl.col("tower_id")).alias("tower_id"))
+    original, y, cls = a.inject_synthetic_anomalies(t, history=h, rate=0.25)
+    other, y2, cls2 = a.inject_synthetic_anomalies(t, history=mutated, rate=0.25)
+    assert y.any() and original.equals(other)
+    assert np.array_equal(y, y2) and np.array_equal(cls, cls2)
+
+
 def test_synthetic_anomalies_domain_validity_consistency_and_reproducibility():
-    """Все синтетические аномалии соблюдают max_gap_hours, geo_box, согласованность признаков и воспроизводимость."""
-    rng = np.random.default_rng(7)
-    n = 500
-    gb = {"lat_min": 30.6, "lat_max": 31.9, "lon_min": 120.8, "lon_max": 122.1}
-    df = pl.DataFrame(
-        {
-            "lat": rng.uniform(31.0, 31.4, n),
-            "lon": rng.uniform(121.2, 121.6, n),
-            "prev_lat": rng.uniform(31.0, 31.4, n),
-            "prev_lon": rng.uniform(121.2, 121.6, n),
-            "dist_km": rng.uniform(0.0, 5.0, n),
-            "gap_sec": rng.uniform(60.0, 7200.0, n),
-            "transition_rarity": rng.uniform(0.1, 0.6, n),
-            "hour_rarity": rng.uniform(0.1, 0.6, n),
-            "user_cnt_cum": rng.integers(10, 200, n),
-        }
-    )
-    ts = a.compute_train_domain_stats(df, max_gap_hours=48.0, geo_box=gb)
-    syn1, y1, cls1 = a.inject_synthetic_anomalies(df, seed=42, rate=0.05, train_stats=ts, max_gap_hours=48.0, geo_box=gb)
-    syn2, y2, cls2 = a.inject_synthetic_anomalies(df, seed=42, rate=0.05, train_stats=ts, max_gap_hours=48.0, geo_box=gb)
+    h = _history()
+    df = h.filter(pl.col("split") == "test")
+    gb = a.DEFAULT_GEO_BOX
+    syn1, y1, cls1 = a.inject_synthetic_anomalies(df, history=h, rate=0.05)
+    syn2, y2, cls2 = a.inject_synthetic_anomalies(df, history=h, rate=0.05)
+    assert syn1.filter(~y1).equals(df.filter(~y1))
+    assert syn1["user_cnt_cum"].equals(df["user_cnt_cum"])
+    for row in syn1.filter(y1).iter_rows(named=True):
+        prefix = h.filter((pl.col("user_id") == row["user_id"])
+                          & (pl.col("start_ts") < row["start_ts"]))
+        assert prefix.height + 1 == row["user_cnt_cum"]
+        assert row["hour"] == row["start_ts"].hour
+        assert row["prev_start_ts"] <= row["prev_end_ts"] < row["start_ts"]
+        assert row["gap_sec"] == (row["start_ts"] - row["prev_end_ts"]).total_seconds()
+        pc = 1 + prefix.filter((pl.col("prev_tower_id") == row["prev_tower_id"])
+                               & (pl.col("tower_id") == row["tower_id"])).height
+        hc = 1 + prefix.filter(pl.col("hour") == row["hour"]).height
+        assert (pc, hc) == (row["pair_cnt_cum"], row["hour_cnt_cum"])
+        assert row["transition_rarity"] == pytest.approx(pc / (prefix.height + 2))
+        assert row["hour_rarity"] == pytest.approx(hc / (prefix.height + 2))
+        assert h.filter((pl.col("split") == "train") & (pl.col("tower_id") == row["tower_id"])
+                        & (pl.col("lat") == row["lat"]) & (pl.col("lon") == row["lon"])).height
+        d = a._haversine_np(row["prev_lat"], row["prev_lon"], row["lat"], row["lon"])
+        assert row["dist_km"] == pytest.approx(d)
+        speed = d * 3600 / row["gap_sec"]
+        assert row["speed_kmh"] == (pytest.approx(speed) if speed <= 1000 else None)
 
     # Воспроизводимость
     assert np.array_equal(y1, y2)
@@ -454,7 +494,7 @@ def test_run_pipeline_smoke(tmp_path):
     df_out = pl.read_parquet(out_dir / "anomalies.parquet")
     for col in ("is_alert", "iso_alert", "anomaly_score", "rule_score", "iso_score", "is_alert_rule", "rule_alert_budget", "reason_code"):
         assert col in df_out.columns
-    assert manifest["benchmark_version"] == "v2_domain_valid_non_circular"
+    assert manifest["benchmark_version"] == "v3_clean_prefix"
     assert manifest["primary_detector"] == manifest["primary_detector_by_val_ap"]
     assert "stability_mean_std" in manifest
     assert "budget_comparison" in manifest
@@ -636,3 +676,16 @@ def test_equal_k_budget_identical_alert_count():
     r2 = a.evaluate_equal_k_budget(y, cls, s2, budget=0.01)
     assert r1["n_alerts"] == r2["n_alerts"] == 10
     assert r1["k"] == r2["k"] == 10
+
+
+def test_synthetic_time_preserves_shanghai_timezone_and_hours():
+    h = _history().with_columns(
+        pl.col("start_ts", "prev_start_ts", "prev_end_ts")
+        .dt.replace_time_zone("Asia/Shanghai").dt.cast_time_unit("ns")
+    )
+    part = h.filter(pl.col("split") == "test")
+    syn, _, cls = a.inject_synthetic_anomalies(part, history=h, rate=0.05)
+    assert (cls == 4).any()
+    assert syn.schema == part.schema
+    assert syn["hour"].equals(syn["start_ts"].dt.hour())
+    assert np.array_equal(syn["gap_sec"], (syn["start_ts"] - syn["prev_end_ts"]).dt.total_seconds())

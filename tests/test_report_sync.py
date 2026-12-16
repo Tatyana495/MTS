@@ -130,7 +130,7 @@ def test_pipeline_publishes_only_selected_standard_task(project, monkeypatch, is
 
 def test_check_is_read_only_and_catches_stale_readme(project):
     p = project / "README.md"
-    p.write_text(p.read_text(encoding="utf-8").replace("0,1451", "0,1000"), encoding="utf-8")
+    p.write_text(p.read_text(encoding="utf-8").replace("бенчмарк v3", "бенчмарк v2"), encoding="utf-8")
     before = snapshot(project)
     assert builder.main(["--root", str(project), "--check"]) == 1
     assert snapshot(project) == before
@@ -242,3 +242,14 @@ def test_rebuild_preserves_each_summary_line_ending(project, endings):
     after = snapshot(project)
     sync.sync_reports(project)
     assert snapshot(project) == after
+
+
+def test_old_anomaly_run_cannot_replace_v3(project):
+    p = change_ap(project)
+    m = json.loads(p.read_text(encoding="utf-8"))
+    m["benchmark_version"] = "v2_domain_valid_non_circular"
+    p.write_text(json.dumps(m), encoding="utf-8")
+    before = snapshot(project)
+    with pytest.raises(ValueError, match="Устаревший"):
+        sync.sync_reports(project)
+    assert snapshot(project) == before

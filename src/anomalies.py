@@ -19,12 +19,7 @@ import pandas as pd
 import polars as pl
 from src.prepare_data import load_config
 from sklearn.ensemble import IsolationForest
-from sklearn.metrics import (
-    average_precision_score,
-    f1_score,
-    precision_score,
-    recall_score,
-)
+from sklearn.metrics import average_precision_score
 
 DEFAULT_FEATURES = ["is_moved", "dist_km", "gap_sec", "transition_rarity", "hour_rarity"]
 DEFAULT_GEO_BOX = {"lat_min": 30.6, "lat_max": 31.9, "lon_min": 120.8, "lon_max": 122.1}
@@ -130,6 +125,7 @@ def build_transitions(
                 "prev_tower_id": pl.String,
                 "tower_id": pl.String,
                 "start_ts": pl.Datetime("ns"),
+                "prev_start_ts": sessions.schema["start_ts"],
                 "prev_end_ts": pl.Datetime("ns"),
                 "lat": pl.Float64,
                 "lon": pl.Float64,
@@ -226,6 +222,7 @@ def build_transitions(
             "tower_id",
             "start_ts",
             "prev_end_ts",
+            "prev_start_ts",
             "lat",
             "lon",
             "prev_lat",
@@ -286,6 +283,10 @@ def add_transition_features(transitions: pl.DataFrame, alpha: float = 1.0) -> pl
         )
     )
 
+    return _motion_features(t)
+
+
+def _motion_features(t: pl.DataFrame) -> pl.DataFrame:
     # 4. speed_kmh — диагностическая эвристика (в модель не включаем)
     speed_raw = pl.col("dist_km") / (pl.col("gap_sec") / 3600.0)
     t = t.with_columns(
@@ -585,182 +586,128 @@ def inject_synthetic_anomalies(
     max_gap_hours: float = 48.0,
     geo_box: dict[str, float] | None = None,
     alpha: float = 1.0,
+    *,
+    history: pl.DataFrame,
 ) -> tuple[pl.DataFrame, np.ndarray, np.ndarray]:
-    """Доменно-валидный независимый генератор 5 классов аномалий с 2 уровнями выраженности
-    (moderate / strong). Все значения строго внутри домена конфигурации (gap_sec <= max_gap_hours*3600,
-    координаты внутри geo_box, rarity в (0, 1]), зависимые признаки пересчитываются согласованно.
+    """Independent edits against clean history from add_transition_features.
 
-    anomaly_class:
-      0 = норма
-      1 = fast_jump (большое перемещение внутри Шанхая за короткий интервал)
-      2 = unusual_gap (длинный, но допустимый интервал <= max_gap_hours)
-      3 = rare_route (редкий маршрут для активного пользователя)
-      4 = unusual_hour (нетипичный час подключения для активного пользователя)
-      5 = multivariate_combo (совместное умеренное отклонение по нескольким осям)
+    Each edited event uses its own unchanged prefix. Synthetic events are never
+    carried forward. Quotas may be underfilled when a change is infeasible.
     """
-    n = t.height
-    if n == 0:
-        return t.clone(), np.zeros(0, dtype=bool), np.zeros(0, dtype=np.int8)
-
-    gb = geo_box or DEFAULT_GEO_BOX
-    ts = train_stats or compute_train_domain_stats(t, max_gap_hours=max_gap_hours, geo_box=gb)
-    max_gap_sec = min(float(max_gap_hours * 3600.0), float(ts["max_gap_sec"]))
-    max_box_dist = float(ts["max_box_dist_km"])
-
+    if not 0 <= rate <= 1:
+        raise ValueError("synthetic rate must be in [0, 1]")
     rng = np.random.default_rng(seed)
-    n_classes = 5
-    # Гарантируем хотя бы по 1 примеру на класс при достаточно большом n, если rate > 0
-    n_syn = int(round(n * rate))
-    if rate > 0 and n >= 10:
-        n_syn = max(n_syn, min(n_classes, n // 2))
-    n_syn = min(n_syn, n)
-    if n_syn == 0:
-        return t.clone(), np.zeros(n, dtype=bool), np.zeros(n, dtype=np.int8)
-
-    all_idx = rng.choice(n, size=n_syn, replace=False)
-    splits = np.array_split(all_idx, n_classes)
-
-    is_synthetic = np.zeros(n, dtype=bool)
-    anomaly_class = np.zeros(n, dtype=np.int8)
-
-    dist = t["dist_km"].to_numpy().astype(np.float64).copy()
-    gap = t["gap_sec"].to_numpy().astype(np.float64).copy()
-    trar = t["transition_rarity"].to_numpy().astype(np.float64).copy()
-    hrar = t["hour_rarity"].to_numpy().astype(np.float64).copy()
-    has_coords = all(c in t.columns for c in ("lat", "lon", "prev_lat", "prev_lon"))
-    if has_coords:
-        lat = t["lat"].to_numpy().astype(np.float64).copy()
-        lon = t["lon"].to_numpy().astype(np.float64).copy()
-        prev_lat = t["prev_lat"].to_numpy().astype(np.float64)
-        prev_lon = t["prev_lon"].to_numpy().astype(np.float64)
-
-    # Вспомогательная функция мутации координат внутри geo_box с пересчётом Haversine
-    def _mutate_coords_for_jump(idxs: np.ndarray, target_min_km: float, target_max_km: float) -> None:
-        if len(idxs) == 0:
-            return
-        if has_coords:
-            # Сдвигаем конечную точку внутри geo_box к противоположному краю города
-            cand_lat = rng.uniform(gb["lat_min"] + 0.05, gb["lat_max"] - 0.05, size=len(idxs))
-            cand_lon = rng.uniform(gb["lon_min"] + 0.05, gb["lon_max"] - 0.05, size=len(idxs))
-            d_cand = _haversine_np(prev_lat[idxs], prev_lon[idxs], cand_lat, cand_lon)
-            # Если случайная точка оказалась слишком близко, отражаем к дальнему углу geo_box
-            too_close = d_cand < target_min_km
-            if np.any(too_close):
-                mid_lat = 0.5 * (gb["lat_min"] + gb["lat_max"])
-                mid_lon = 0.5 * (gb["lon_min"] + gb["lon_max"])
-                far_lat = np.where(
-                    prev_lat[idxs[too_close]] < mid_lat,
-                    rng.uniform(mid_lat + 0.15, gb["lat_max"] - 0.02, size=int(too_close.sum())),
-                    rng.uniform(gb["lat_min"] + 0.02, mid_lat - 0.15, size=int(too_close.sum())),
-                )
-                far_lon = np.where(
-                    prev_lon[idxs[too_close]] < mid_lon,
-                    rng.uniform(mid_lon + 0.15, gb["lon_max"] - 0.02, size=int(too_close.sum())),
-                    rng.uniform(gb["lon_min"] + 0.02, mid_lon - 0.15, size=int(too_close.sum())),
-                )
-                cand_lat[too_close] = far_lat
-                cand_lon[too_close] = far_lon
-                d_cand = _haversine_np(prev_lat[idxs], prev_lon[idxs], cand_lat, cand_lon)
-            lat[idxs] = cand_lat
-            lon[idxs] = cand_lon
-            dist[idxs] = np.clip(d_cand, 0.0, max_box_dist)
-        else:
-            dist[idxs] = rng.uniform(target_min_km, min(target_max_km, max_box_dist), size=len(idxs))
-
-    for cls_id, idxs in enumerate(splits, start=1):
-        if len(idxs) == 0:
-            continue
-        is_synthetic[idxs] = True
-        anomaly_class[idxs] = cls_id
-        # 50% умеренные (moderate), 50% выраженные (strong)
-        half = len(idxs) // 2
-        mod_idx, str_idx = idxs[:half], idxs[half:]
-
-        if cls_id == 1:
-            # fast_jump: большое перемещение в пределах Шанхая за короткий интервал
-            d_lo = max(15.0, ts["tr_dist_p95"])
-            d_hi = min(max_box_dist * 0.85, max(55.0, ts["tr_dist_p98"] * 2.0))
-            _mutate_coords_for_jump(mod_idx, d_lo, min(d_hi, 45.0))
-            _mutate_coords_for_jump(str_idx, min(d_hi * 0.65, 45.0), d_hi)
-            gap[mod_idx] = rng.uniform(120.0, 420.0, size=len(mod_idx))
-            gap[str_idx] = rng.uniform(60.0, 180.0, size=len(str_idx))
-        elif cls_id == 2:
-            # unusual_gap: длинный интервал СТРОГО в пределах (0, max_gap_hours * 3600]
-            hi_cap = max_gap_sec - 60.0
-            lo_mod = min(max(ts["tr_gap_p95"], max_gap_sec * 0.55), hi_cap - 3600.0)
-            lo_str = min(max_gap_sec * 0.80, hi_cap - 600.0)
-            gap[mod_idx] = rng.uniform(max(60.0, lo_mod), max(120.0, lo_str), size=len(mod_idx))
-            gap[str_idx] = rng.uniform(max(120.0, lo_str), max(180.0, hi_cap), size=len(str_idx))
-        elif cls_id == 3:
-            # rare_route: впервые наблюдаемый маршрут у активного пользователя (1 / (N_hist + alpha))
-            n_mod = rng.uniform(max(30.0, ts["tr_user_cnt_p75"]), max(120.0, ts["tr_user_cnt_p95"]), size=len(mod_idx))
-            n_str = rng.uniform(max(200.0, ts["tr_user_cnt_p95"]), max(800.0, ts["tr_user_cnt_p95"] * 3.0), size=len(str_idx))
-            trar[mod_idx] = np.clip(1.0 / (n_mod + alpha), 1e-5, 0.5)
-            trar[str_idx] = np.clip(1.0 / (n_str + alpha), 1e-5, 0.5)
-            # Редкий маршрут предполагает реальное перемещение (не стояние на месте)
-            _mutate_coords_for_jump(mod_idx, 3.0, 18.0)
-            _mutate_coords_for_jump(str_idx, 6.0, 30.0)
-        elif cls_id == 4:
-            # unusual_hour: нетипичный час активности у активного пользователя
-            n_mod = rng.uniform(max(40.0, ts["tr_user_cnt_p75"]), max(150.0, ts["tr_user_cnt_p95"]), size=len(mod_idx))
-            n_str = rng.uniform(max(250.0, ts["tr_user_cnt_p95"]), max(1000.0, ts["tr_user_cnt_p95"] * 3.0), size=len(str_idx))
-            hrar[mod_idx] = np.clip(1.0 / (n_mod + alpha), 1e-5, 0.5)
-            hrar[str_idx] = np.clip(1.0 / (n_str + alpha), 1e-5, 0.5)
-        elif cls_id == 5:
-            # multivariate_combo: совместное умеренное отклонение по расстоянию, скорости и редкости
-            # (не калибруется по validation-порогам детекторов)
-            _mutate_coords_for_jump(mod_idx, max(8.0, ts["tr_dist_p95"] * 0.6), max(16.0, ts["tr_dist_p95"] * 1.1))
-            _mutate_coords_for_jump(str_idx, max(14.0, ts["tr_dist_p95"] * 0.9), max(28.0, ts["tr_dist_p98"] * 1.1))
-            gap[mod_idx] = rng.uniform(180.0, 600.0, size=len(mod_idx))
-            gap[str_idx] = rng.uniform(90.0, 300.0, size=len(str_idx))
-            trar[mod_idx] = np.clip(rng.uniform(ts["tr_rar_p05"], max(ts["tr_rar_p10"], ts["tr_rar_p05"] * 2.0), size=len(mod_idx)), 1e-5, 0.5)
-            trar[str_idx] = np.clip(rng.uniform(ts["tr_rar_p05"] * 0.4, max(ts["tr_rar_p05"], 0.01), size=len(str_idx)), 1e-5, 0.5)
-            hrar[mod_idx] = np.clip(rng.uniform(ts["tr_hrar_p05"], max(ts["tr_hrar_p10"], ts["tr_hrar_p05"] * 2.0), size=len(mod_idx)), 1e-5, 0.5)
-            hrar[str_idx] = np.clip(rng.uniform(ts["tr_hrar_p05"] * 0.4, max(ts["tr_hrar_p05"], 0.01), size=len(str_idx)), 1e-5, 0.5)
-
-    # Строгое соблюдение доменных инвариантов
-    gap = np.clip(gap, 1.0, max_gap_sec)
-    dist = np.clip(dist, 0.0, max_box_dist)
-    trar = np.clip(trar, 1e-6, 1.0)
-    hrar = np.clip(hrar, 1e-6, 1.0)
-
-    # Полный согласованный пересчёт производных признаков
-    is_moved = (dist > 1.0).astype(np.int8)
-    speed_raw = dist / (gap / 3600.0)
-    speed_kmh = np.where((gap >= 60.0) & (speed_raw <= 1000.0), speed_raw, np.nan)
-    log_dist = np.log1p(dist)
-    log_gap = np.log1p(gap)
-
-    updates = [
-        pl.Series("dist_km", dist),
-        pl.Series("gap_sec", gap),
-        pl.Series("transition_rarity", trar),
-        pl.Series("hour_rarity", hrar),
-        pl.Series("is_moved", is_moved),
-        pl.Series("speed_kmh", speed_kmh).fill_nan(None),
-        pl.Series("log_dist", log_dist),
-        pl.Series("log_gap", log_gap),
-    ]
-    if has_coords:
-        updates.extend([pl.Series("lat", lat), pl.Series("lon", lon)])
-
-    return t.with_columns(updates), is_synthetic, anomaly_class
+    cls = np.zeros(t.height, dtype=np.int8)
+    target = round(t.height * rate)
+    if not target:
+        return t.clone(), cls > 0, cls
+    gb = geo_box or DEFAULT_GEO_BOX
+    if (t["split"] == "train").any():
+        raise ValueError("Only held-out transitions can be injected")
+    train = history.filter(pl.col("split") == "train")
+    stats = train_stats or compute_train_domain_stats(train, max_gap_hours, gb)
+    cap = min(max_gap_hours * 3600, stats["max_gap_sec"])
+    catalog = (train.filter(
+        pl.col("lat").is_between(gb["lat_min"], gb["lat_max"])
+        & pl.col("lon").is_between(gb["lon_min"], gb["lon_max"])
+    ).unique("tower_id", keep="first").sort("tower_id"))
+    ids, lat, lon = (catalog[k].to_numpy() for k in ("tower_id", "lat", "lon"))
+    offsets = dict(zip(history.filter(pl.col("user_cnt_cum") == 1)["user_id"].to_list(),
+                       np.flatnonzero(history["user_cnt_cum"].to_numpy() == 1)))
+    prev, dest, hours, sessions = (history[k].to_numpy() for k in
+                                    ("prev_tower_id", "tower_id", "hour", "session_id"))
+    fields = ("tower_id", "lat", "lon", "start_ts", "prev_end_ts", "dist_km",
+              "gap_sec", "hour", "pair_cnt_cum", "hour_cnt_cum")
+    x = {k: t[k].to_numpy().copy() for k in fields}
+    count = t["user_cnt_cum"].to_numpy()
+    gap = x["gap_sec"]
+    duration = (t["prev_end_ts"] - t["prev_start_ts"]).dt.total_seconds().to_numpy()
+    active = count > 40
+    eligible = {
+        1: gap > 300,
+        2: (duration >= 600) & (gap + duration > stats["tr_gap_p95"]) & (gap < cap - 600),
+        3: active & (x["pair_cnt_cum"] > 1),
+        4: active & (x["hour_cnt_cum"] > 1) & (gap > 3600),
+        5: active & (gap > 900) & (x["pair_cnt_cum"] > 1),
+    }
+    for cid in (4, 5, 2, 3, 1):
+        remaining = target // 5 + int(cid <= target % 5)
+        for idx in rng.permutation(np.flatnonzero(eligible[cid] & (cls == 0))):
+            if not remaining:
+                break
+            i = int(idx)
+            row = t.row(i, named=True)
+            left = offsets[row["user_id"]]
+            right = left + int(count[i]) - 1
+            if right >= len(sessions) or sessions[right] != row["session_id"]:
+                raise ValueError("history must contain the complete ordered user prefix")
+            prefix = slice(left, right)
+            if cid in (1, 3, 5):
+                distances = _haversine_np(row["prev_lat"], row["prev_lon"], lat, lon)
+                valid = (ids != row["tower_id"]) & (ids != row["prev_tower_id"])
+                seen = dest[prefix][prev[prefix] == row["prev_tower_id"]]
+                if cid == 1:
+                    valid &= distances > max(10, stats["tr_dist_p95"], row["dist_km"])
+                else:
+                    valid &= ~np.isin(ids, seen)
+                    valid &= (distances <= 5) if cid == 3 else ((distances > 5) & (distances <= 20))
+                choices = np.flatnonzero(valid)
+                if not len(choices):
+                    continue
+                j = rng.choice(choices)
+                x["tower_id"][i], x["lat"][i], x["lon"][i] = ids[j], lat[j], lon[j]
+                x["dist_km"][i] = distances[j]
+                x["pair_cnt_cum"][i] = 1 + np.count_nonzero(seen == ids[j])
+            if cid == 2:
+                # Shorten the previous session without moving either start.
+                extra = int(min(duration[i], cap - gap[i]))
+                x["prev_end_ts"][i] -= np.timedelta64(extra, "s")
+                gap[i] += extra
+            if cid in (1, 4, 5):
+                freq = np.bincount(hours[prefix], minlength=24)
+                if cid == 4:
+                    # Only hours reachable strictly inside the original idle interval.
+                    options = [row["start_ts"] - dt.timedelta(hours=h)
+                               for h in range(1, min(24, int((gap[i] - 1) // 3600) + 1))]
+                    options = [v for v in options if freq[v.hour] < freq[row["hour"]]
+                               and freq[v.hour] <= 0.01 * (count[i] - 1)]
+                    if not options:
+                        continue
+                    start = options[rng.integers(len(options))]
+                else:
+                    seconds = rng.integers(60, 301) if cid == 1 else rng.integers(301, 901)
+                    start = row["prev_end_ts"] + dt.timedelta(seconds=int(seconds))
+                x["start_ts"][i] -= np.timedelta64(int((row["start_ts"] - start).total_seconds()), "s")
+                gap[i] = (start - row["prev_end_ts"]).total_seconds()
+                x["hour"][i] = start.hour
+                x["hour_cnt_cum"][i] = 1 + freq[start.hour]
+            cls[i] = cid
+            remaining -= 1
+    edited = t.with_columns([pl.Series(k, v, dtype=t.schema[k]) for k, v in x.items()])
+    edited = edited.with_columns(
+        (pl.col("pair_cnt_cum") / (pl.col("user_cnt_cum") + alpha)).alias("transition_rarity"),
+        (pl.col("hour_cnt_cum") / (pl.col("user_cnt_cum") + alpha)).alias("hour_rarity"),
+        (pl.col("dist_km") > 1).cast(pl.Int8).alias("is_moved"),
+    )
+    return _motion_features(edited), cls > 0, cls
 
 
-# 7. Единая честная оценка (сопоставимые непрерывные скоры + бюджеты)
 def evaluate_detector_metrics(
     y_true: np.ndarray,
     cls: np.ndarray,
     score: np.ndarray,
     alert: np.ndarray,
+    *, ap: float | None = None,
 ) -> dict[str, Any]:
     """Считает AP строго по непрерывному score, Precision/Recall/F1/alert_rate по alert
     и recall по каждому из 5 классов синтетических аномалий."""
-    has_pos = bool(y_true.any())
-    ap = float(average_precision_score(y_true, score)) if has_pos else 0.0
-    prec = float(precision_score(y_true, alert, zero_division=0)) if has_pos else 0.0
-    rec = float(recall_score(y_true, alert, zero_division=0)) if has_pos else 0.0
-    f1 = float(f1_score(y_true, alert, zero_division=0)) if has_pos else 0.0
+    if ap is None:
+        ap = float(average_precision_score(y_true, score)) if y_true.any() else 0.0
+    tp = int(np.count_nonzero(y_true & alert))
+    positives, alerts = int(y_true.sum()), int(alert.sum())
+    prec = tp / max(1, alerts)
+    rec = tp / max(1, positives)
+    f1 = 2 * tp / max(1, positives + alerts)
     per_class: dict[str, float] = {}
     for cid, cname in SYNTHETIC_CLASS_NAMES.items():
         mask = cls == cid
@@ -781,6 +728,7 @@ def evaluate_equal_k_budget(
     cls: np.ndarray,
     score: np.ndarray,
     budget: float,
+    *, ap: float | None = None, order: np.ndarray | None = None,
 ) -> dict[str, Any]:
     """Оценка Precision@K, Recall@K, F1@K при строго одинаковом числе предупреждений K
     для всех сравниваемых детекторов (top-K по непрерывному score)."""
@@ -789,10 +737,11 @@ def evaluate_equal_k_budget(
         return evaluate_detector_metrics(y_true, cls, score, np.zeros(0, dtype=bool))
     k = max(1, min(n, int(round(n * budget))))
     # Детерминированный выбор ровно K наибольших значений score
-    order = np.argsort(-score, kind="mergesort")
+    if order is None:
+        order = np.argsort(-score, kind="mergesort")
     alert = np.zeros(n, dtype=bool)
     alert[order[:k]] = True
-    res = evaluate_detector_metrics(y_true, cls, score, alert)
+    res = evaluate_detector_metrics(y_true, cls, score, alert, ap=ap)
     res["k"] = int(k)
     return res
 
@@ -839,7 +788,7 @@ def run(
     transitions_no_gap_check = build_transitions(s, max_gap_hours=max_gap_hours, gap_intervals=None)
     transitions = build_transitions(s, max_gap_hours=max_gap_hours, gap_intervals=gap_intervals)
     n_dropped_crossing_gap = int(transitions_no_gap_check.height - transitions.height)
-    del transitions_no_gap_check
+    del transitions_no_gap_check, s
     transitions = add_transition_features(transitions, alpha=alpha)
 
     train_tr = transitions.filter(pl.col("split") == "train")
@@ -871,7 +820,7 @@ def run(
             oct_tr,
             seed=seed,
             rate=syn_rate,
-            train_stats=train_stats,
+            history=transitions, train_stats=train_stats,
             max_gap_hours=max_gap_hours,
             geo_box=geo_box,
             alpha=alpha,
@@ -900,7 +849,9 @@ def run(
             ).fit(x_tr_np)
             sc_clean = -cand_iso.score_samples(x_oct_clean)
             thr_1pct = float(np.quantile(sc_clean, 1.0 - alert_budget))
-            sc_syn = -cand_iso.score_samples(x_val_syn)
+            sc_syn = sc_clean.copy()
+            if y_val_ref.any():
+                sc_syn[y_val_ref] = -cand_iso.score_samples(x_val_syn[y_val_ref])
             res = evaluate_detector_metrics(y_val_ref, cls_val_ref, sc_syn, sc_syn > thr_1pct)
             sensitivity_rows.append(
                 {
@@ -951,6 +902,7 @@ def run(
     per_class_summary: dict[str, Any] = {}
     stability_summary: dict[str, Any] = {}
 
+    realized = {"validation": {}, "test": {}}
     for split_name in ("validation", "test"):
         part = transitions.filter(pl.col("split") == split_name)
         if part.height == 0:
@@ -968,20 +920,25 @@ def run(
 
         for s_idx, s_val in enumerate(syn_seeds):
             syn, y, cls = inject_synthetic_anomalies(
-                part,
+                part.select(oct_tr.columns),
                 seed=s_val,
                 rate=syn_rate,
-                train_stats=train_stats,
+                history=transitions, train_stats=train_stats,
                 max_gap_hours=max_gap_hours,
                 geo_box=geo_box,
                 alpha=alpha,
             )
-            syn = baseline_rule_anomaly(syn, thresholds=baseline_thr)
-            sc_rule = compute_rule_continuous_score(syn, rule_ref)
-            pred_rule_work = syn["is_alert_rule"].to_numpy()
-
-            x_syn = _prepare_if_matrix(syn, features)
-            sc_if = -iso_model.score_samples(x_syn)
+            realized[split_name][str(s_val)] = {
+                "rate": float(y.mean()),
+                "counts": {name: int((cls == cid).sum()) for cid, name in SYNTHETIC_CLASS_NAMES.items()},
+            }
+            sc_rule = part["rule_score"].to_numpy().copy()
+            sc_if = part["iso_score"].to_numpy().copy()
+            if y.any():
+                changed = syn.filter(pl.Series(y))
+                sc_rule[y] = compute_rule_continuous_score(changed, rule_ref)
+                sc_if[y] = -iso_model.score_samples(_prepare_if_matrix(changed, features))
+            pred_rule_work = sc_rule > rule_thr_work
             pred_if_work = sc_if > threshold
 
             m_rule = evaluate_detector_metrics(y, cls, sc_rule, pred_rule_work)
@@ -989,18 +946,20 @@ def run(
             seed_runs["rule"].append(m_rule)
             seed_runs["isolation_forest"].append(m_if)
 
+            order_rule = np.argsort(-sc_rule, kind="mergesort")
+            order_if = np.argsort(-sc_if, kind="mergesort")
             for b in budgets:
                 budget_runs_oct["rule"][b].append(
-                    evaluate_detector_metrics(y, cls, sc_rule, sc_rule > rule_budget_thrs[b])
+                    evaluate_detector_metrics(y, cls, sc_rule, sc_rule > rule_budget_thrs[b], ap=m_rule["AP"])
                 )
                 budget_runs_oct["isolation_forest"][b].append(
-                    evaluate_detector_metrics(y, cls, sc_if, sc_if > iso_budget_thrs[b])
+                    evaluate_detector_metrics(y, cls, sc_if, sc_if > iso_budget_thrs[b], ap=m_if["AP"])
                 )
                 budget_runs_eqk["rule"][b].append(
-                    evaluate_equal_k_budget(y, cls, sc_rule, b)
+                    evaluate_equal_k_budget(y, cls, sc_rule, b, ap=m_rule["AP"], order=order_rule)
                 )
                 budget_runs_eqk["isolation_forest"][b].append(
-                    evaluate_equal_k_budget(y, cls, sc_if, b)
+                    evaluate_equal_k_budget(y, cls, sc_if, b, ap=m_if["AP"], order=order_if)
                 )
 
             # Односидовые результаты (главный seed = первый в списке)
@@ -1249,7 +1208,8 @@ def run(
     norm_out_dir = Path(out_dir).as_posix()
     manifest = {
         "module": "anomalies",
-        "benchmark_version": "v2_domain_valid_non_circular",
+        "benchmark_version": "v3_clean_prefix",
+        "synthetic_realized": realized,
         "primary_detector_by_val_ap": primary_detector,
         "primary_detector": primary_detector,
         "primary_score_column": primary_score_col,
